@@ -511,6 +511,8 @@
           <span style="font-weight:800;color:var(--ink-2)">~</span>
           <input type="date" id="dTo" class="dinput"/>
           <button class="sbtn" id="btnSearch">조회</button>
+          <input type="search" id="qLot" class="dinput" placeholder="LOT · UDI 검색" autocomplete="off"
+                 style="width:200px;margin-left:8px"/>
           <button class="sbtn" id="btnCreateFromWait" style="margin-left:auto" disabled>선택 포장 작업 생성</button>
         </div>
 
@@ -1474,6 +1476,17 @@
       });
     });
     document.getElementById('btnSearch').addEventListener('click', refreshQueue);
+    /* LOT 검색 — 화면에 불러온 카드 안에서 로트·UDI·품목으로 바로 거른다 */
+    document.getElementById('qLot').addEventListener('input', function () { renderQueue(); });
+    function lotHit() {
+      var q = (document.getElementById('qLot').value || '').trim().toUpperCase();
+      if (!q) return function () { return true; };
+      return function () {
+        for (var i = 0; i < arguments.length; i++)
+          if (arguments[i] && String(arguments[i]).toUpperCase().indexOf(q) >= 0) return true;
+        return false;
+      };
+    }
 
     function orderCard(o) {
       var pct = orderPct(o);
@@ -1531,8 +1544,10 @@
     }
 
     function renderQueue() {
+      var hit = lotHit();
       var all = ORDERS.filter(function (o) {
-        return queueFilter === 'all' || o.st === queueFilter;
+        return (queueFilter === 'all' || o.st === queueFilter) &&
+                hit(o.lotNo, o.id, o.name, o.code);
       });
       var orders = all.filter(function (o) {
         return o.jobKind !== 'ckstock';
@@ -1540,7 +1555,9 @@
       var ckJobs = all.filter(function (o) {
         return o.jobKind === 'ckstock';
       });
-      var waits = (queueFilter === 'all' || queueFilter === 'wait') ? PK_WAIT : [];
+      var waits = ((queueFilter === 'all' || queueFilter === 'wait') ? PK_WAIT : []).filter(function (l) {
+        return hit(l.udi, l.lot, l.name, l.code);
+      });
 
       document.getElementById('qcnt').textContent = (orders.length + ckJobs.length + waits.length) + '건';
       var selCnt = Object.keys(waitSel).filter(function (k) {
@@ -6548,7 +6565,8 @@
         if (e.pointerType === 'mouse') return;          // 마우스는 click 이 정상 동작
         var b = e.target && e.target.closest ? e.target.closest('button') : null;
         if (!b || b.disabled || b.closest(SKIP)) return;
-        tapBtn = b; tx = e.clientX; ty = e.clientY;
+        tapBtn = b; tx = e.clientX;
+        ty = e.clientY;
       }, true);
       window.addEventListener('pointerup', function (e) {
         var b = tapBtn;
