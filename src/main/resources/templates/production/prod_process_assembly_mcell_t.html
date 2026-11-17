@@ -942,7 +942,7 @@
             const snOpen = !!r.r_code;   // ★ 주요자재가 아니면 입력칸 없음 (예전에 넣어 둔 값이 있어도 안 보인다)   // ★ S/N 관리 체크된 자재만
             const snBtn = '';   // ★ 주요자재는 LOT·S/N 칸이 항상 열려 있다 — 토글 버튼 불필요
             return '<div class="brow">' + head +
-                '<div class="bc">' + esc(r.mat_code) + (r.r_code ? ' · <b>' + esc(r.r_code) + '</b>' : '') + ' · 소요 ' + (r.per || 1) +
+                '<div class="bc">' + esc(r.mat_code) + ((r.r_code_all || r.r_code) ? ' · <b>' + esc(r.r_code_all || r.r_code) + '</b>' : '') + ' · 소요 ' + (r.per || 1) +
                 (r.manual ? ' <span class="autotag">수정</span>' : ' <span class="autotag">자동</span>') +
                 ' · 재고 ' + (r.stock || 0) + ' (' + esc(r.src_store_name || '') + ')' + lotChip + '</div></div>' +
                 snBtn +
@@ -998,7 +998,7 @@
                 (s.lot_number ? ' · LOT ' + esc(s.lot_number) : '') + snTag + '</div></div>' +
                 badge + '<span class="sgap"></span>' + srcTog + btn +
                 ((whoTxt || tchips) ? '<div class="smeta">' + whoTxt + tchips + '</div>' : '') + '</div>' +
-                '<div class="sbom" id="sbom' + i + '">' + piBlock(s, i) +
+                '<div class="sbom" id="sbom' + i + '">' + piBlock(s, i) + l1Block(s, i) +
                 '<div class="bhead">투입자재 <span class="ln"></span>' + (done ? '' : '<button class="baddbtn" data-add="' + i + '">＋ 자재</button>') + '</div>' +
                 rows + '</div></div>';
         }
@@ -1055,7 +1055,58 @@
             s.pi_verdict = (s.pis.length && s.pi_passed >= s.pis.length) ? 'pass' : (anyFail ? 'fail' : null);
             s.pi_result_id = anyOpen || s.pi_passed ? 1 : null;   // 태그 «진행중» 표시용
         }
-        function piP(s, k) { return {step_id: s.step_id, actor_id: s.actor_id, form_id: s.pis[k] && s.pis[k].form && s.pis[k].form.form_id, pi: s.pis[k]}; }
+        /* ★ 7차 #8 — 공정검사자는 조립 작업자와 따로 고른다. 고른 사람은 다음 검사의 기본값으로 기억 */
+        let PI_ACTOR = null;
+        try { PI_ACTOR = +localStorage.getItem('mcell_pi_actor') || null; } catch (e) {}
+        function piActorOf(s, k) {
+            const r = s.pis && s.pis[k] && s.pis[k].result;
+            return (r && r.actor_id) || PI_ACTOR || s.actor_id || '';
+        }
+        function piP(s, k) { return {step_id: s.step_id, actor_id: piActorOf(s, k), form_id: s.pis[k] && s.pis[k].form && s.pis[k].form.form_id, pi: s.pis[k]}; }
+        function piActorSel(s, k, key) {
+            if (!WORKERS || !WORKERS.length) WORKERS = fetchWorkersActor() || [];
+            const cur = +piActorOf(s, k), canEdit = s.state === 'working';
+            return '<span class="pinm" style="margin-left:8px">검사자</span> <select class="pisel" data-piactor="' + key + '"' + (canEdit ? '' : ' disabled') +
+                ' style="height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;font-weight:700;margin-right:6px">' +
+                '<option value="">선택</option>' +
+                WORKERS.map(w => '<option value="' + w.actor_id + '"' + (+w.actor_id === cur ? ' selected' : '') + '>' + esc(w.actor_name) + '</option>').join('') +
+                '</select>';
+        }
+        /* ★ 7차 #2 — 제조공정관리 «Labelling 1» (M2·M4 #220 · M4A #180) — 마지막 조립 단계에서 라벨 부착 수량 확인.
+             예전엔 포장 화면에서 받았다. 라벨은 공정검사·완제품검사 전에 붙이므로 조립이 맞다 */
+        function l1Block(s, i) {
+            if (s.depth !== 0 || !s.l1 || !s.l1.length) return '';
+            const working = s.state === 'working', done = s.state === 'done';
+            const ok = s.l1.filter(x => x.result === 'pass').length;
+            const head = '<div class="piwrap"><div class="bhead">Labelling 1 <span class="pinm">' + esc(s.l1[0].form_name || '') + '</span><span class="ln"></span>' +
+                '<span class="sntag ' + (ok === s.l1.length ? 'ok' : 'pi') + '">' + ok + '/' + s.l1.length + '</span>' +
+                (working ? '<button class="sbtn2 ghost" data-l1all="' + i + '">전체 합격</button>' : '') + '</div>';
+            if (!working && !done) return head + '<div class="pinote">작업을 시작하면 라벨 부착 수량을 입력할 수 있습니다. 모두 합격해야 완료됩니다.</div></div>';
+            const rows = s.l1.map(it => {
+                const rr = it.result, dis = working ? '' : ' disabled';
+                return '<div class="pirow"><div class="pitx"><div class="pin">' + esc(it.item_name || '') + '</div>' +
+                    '<div class="pim">' + esc(it.criteria || '부착 · 수량 확인 (다르면 EA 입력)') + '</div></div>' +
+                    '<div class="piact"><input class="pival" data-l1v="' + i + ',' + it.item_id + '" value="' + esc(it.value || '') + '" placeholder="EA"' + dis + '>' +
+                    '<button class="piok' + (rr === 'pass' ? ' on' : '') + '" data-l1r="' + i + ',' + it.item_id + ',pass"' + dis + '>합격</button>' +
+                    '<button class="ping' + (rr === 'fail' ? ' on' : '') + '" data-l1r="' + i + ',' + it.item_id + ',fail"' + dis + '>불합격</button></div></div>';
+            }).join('');
+            const who = s.l1.find(x => x.actor_name);
+            return head + rows + (who ? '<div class="pinote">작업자 ' + esc(who.actor_name) + (who.work_date ? ' · ' + esc(who.work_date) : '') + '</div>' : '') + '</div>';
+        }
+        function l1Load(s) {
+            if (s.depth !== 0) return;
+            try { s.l1 = (apiGet('/label1', {unit_id: curU.unit_id}) || {}).items || []; } catch (e) { s.l1 = []; }
+        }
+        function l1Save(s, it, patch) {
+            const qtyOf = n => { const m = /(\d+)\s*EA\s*$/i.exec(n || ''); return m ? m[1] : ''; };
+            const p = {unit_id: curU.unit_id, item_id: it.item_id, step_id: s.step_id, actor_id: s.actor_id || '',
+                result: patch.result != null ? patch.result : (it.result || ''), value: patch.value != null ? patch.value : (it.value || '')};
+            if (p.result === 'pass' && !p.value) p.value = qtyOf(it.item_name);   // 합격 = 기준 수량대로 붙였다
+            return apiPostSilent('/label1_save', p).then(res => {
+                if (res && res.success === false) { flash(res.message || '저장 실패'); return; }
+                Object.assign(it, {result: p.result, value: p.value});
+            });
+        }
         function piBlock(s, i) {
             if (!s.pi_form_id) return '';
             const working = s.state === 'working', done = s.state === 'done';
@@ -1102,7 +1153,7 @@
             const hist = (pd.history || []).filter(h => !res || h.try_no !== res.try_no)
                 .map(h => '<span class="pihist">' + h.try_no + '차 ' + (h.verdict === 'pass' ? '합격' : '불합격') +
                     (h.fail_reason ? ' (' + esc(h.fail_reason) + ')' : '') + '</span>').join('');
-            return '<div class="piwrap"' + (k > 0 ? ' style="margin-top:10px"' : '') + '>' + head + vb + btns + '</div>' + items +
+            return '<div class="piwrap"' + (k > 0 ? ' style="margin-top:10px"' : '') + '>' + head + piActorSel(s, k, key) + vb + btns + '</div>' + items +
                 (res && res.actor_name ? '<div class="pinote">검사자 ' + esc(res.actor_name) + (res.end_time ? ' · ' + shortT(res.end_time) : '') + '</div>' : '') +
                 (hist ? '<div class="pinote">이력 ' + hist + '</div>' : '') +
                 (done && !v ? '<div class="pinote">완료된 어셈블리 — 검사 기록 없음</div>' : '') + '</div>';
@@ -1169,6 +1220,44 @@
                 return true; }
             return false;
         }
+        // ★ 공정검사자 선택 — 진행 중·합격한 회차면 바로 바꾸고, 아직 회차가 없으면 시작할 때 이 사람으로
+        document.getElementById('cGrid').addEventListener('change', e => {
+            const sel = e.target.closest('[data-piactor]'); if (!sel) return;
+            const [i, k] = sel.dataset.piactor.split(',').map(Number);
+            const s = stepIdx(i), aid = +sel.value || null;
+            PI_ACTOR = aid;
+            try { if (aid) localStorage.setItem('mcell_pi_actor', aid); } catch (x) {}
+            const r = s.pis && s.pis[k] && s.pis[k].result;
+            if (r && aid && r.verdict !== 'fail') {
+                apiPostSilent('/pi_actor', {result_id: r.result_id, actor_id: aid}).then(res => {
+                    if (res && res.success === false) { flash(res.message || '검사자 변경 실패'); return; }
+                    piReloadOne(s, k); renderUnit(); openStep(i);
+                    flash('공정검사자 변경 · ' + (sel.options[sel.selectedIndex] || {}).text);
+                });
+            }
+        });
+        // ★ Labelling 1 — 수량 칸을 벗어나면 저장 / 합격·불합격 / 전체 합격
+        document.getElementById('cGrid').addEventListener('change', e => {
+            const inp = e.target.closest('[data-l1v]'); if (!inp) return;
+            const [i, id] = inp.dataset.l1v.split(',').map(Number), s = stepIdx(i), it = (s.l1 || []).find(x => +x.item_id === id);
+            if (it) l1Save(s, it, {value: inp.value.trim()});
+        });
+        document.getElementById('cGrid').addEventListener('click', e => {
+            const b = e.target.closest('[data-l1r]');
+            if (b) {
+                const [i, id, r] = b.dataset.l1r.split(','), s = stepIdx(+i), it = (s.l1 || []).find(x => +x.item_id === +id);
+                if (!it) return;
+                const inp = document.querySelector('[data-l1v="' + i + ',' + id + '"]');
+                l1Save(s, it, {result: it.result === r ? '' : r, value: inp ? inp.value.trim() : null}).then(() => { renderUnit(); openStep(+i); });
+                return;
+            }
+            const a = e.target.closest('[data-l1all]');
+            if (a) {
+                const i = +a.dataset.l1all, s = stepIdx(i);
+                Promise.all((s.l1 || []).filter(x => x.result !== 'pass').map(x => l1Save(s, x, {result: 'pass'})))
+                    .then(() => { renderUnit(); openStep(i); flash('Labelling 1 전체 합격'); });
+            }
+        });
         // 측정값 — 칸을 벗어나면 저장
         document.getElementById('cGrid').addEventListener('change', e => {
             const inp = e.target.closest('[data-pival]'); if (!inp) return;
@@ -1409,6 +1498,7 @@
                     return Object.assign({}, r, {manual: 0, qty: r.default_qty, sns: m, plots: pl});
                 });
                 loadPi(s);   // ★ 공정검사
+                l1Load(s);   // ★ Labelling 1 (마지막 조립 단계)
                 renderUnit(); openStep(i);
             });
         }
@@ -1424,6 +1514,11 @@
                 flash('공정검사' + (+s.pi_total > 1 ? ' ' + s.pi_total + '건 모두' : '') + ' 합격 후 완료할 수 있습니다');
                 if (s.mats == null) await loadStepMats(i); else { loadPi(s); renderUnit(); }
                 openStep(i); return;
+            }
+            if (s.depth === 0) {   // ★ Labelling 1 — 모두 합격해야 조립 완료
+                if (s.l1 == null) l1Load(s);
+                const left = (s.l1 || []).filter(x => x.result !== 'pass');
+                if (left.length) { flash('Labelling 1 라벨 확인 ' + left.length + '건이 남았습니다'); if (s.mats == null) await loadStepMats(i); else renderUnit(); openStep(i); return; }
             }
             if (s.mats == null) { await loadStepMats(i); }
             const bom = (s.mats || []).filter(r => r.is_assembly !== 'Y' && bomQ(r) > 0)
@@ -2207,9 +2302,7 @@
             ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup', 'blur'].forEach(function (ev) {
                 window.addEventListener(ev, stop, true);
             });
-            document.addEventListener('visibilitychange', function () {
-                if (document.hidden) stop();
-            });
+            document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
 
             // 위에서 이미 처리한 탭의 진짜 click 은 삼킨다
             window.addEventListener('click', function (e) {

@@ -243,7 +243,7 @@ public class McellAssemblyService {
                                   FROM bom b JOIN bom_comp bc ON bc."BOM_id" = b.id
                                   JOIN material sm ON sm.id = bc."Material_id"
                                  WHERE b."Material_id" = st."Material_id" AND b."BOMType"='manufacturing'
-                                   AND NULLIF(sm."RCode",'') IS NOT NULL   -- ★ 주요자재 = R-품번 있는 자재
+                                   AND mcell_rkey(sm."RCode") IS NOT NULL   -- ★ 주요자재 = 양식에 나오는 R-품번(mcell_key_rcode)이 있는 자재
                                    -- 하위 어셈블리(예: Upper Cover_A)는 그 자체 스텝에서 세므로 제외 — 화면(펼친 상태)과 같은 기준
                                    AND NOT EXISTS (SELECT 1 FROM bom b3 WHERE b3."Material_id" = sm.id
                                                      AND b3."BOMType" = 'manufacturing')) x
@@ -421,7 +421,8 @@ public class McellAssemblyService {
                      , dl."LotNumber"                       AS lot_number
                      , used.used_lots                       AS used_lots
                      , COALESCE(m."SnYN",'N')                AS sn_yn    -- S/N 입력칸
-                     , NULLIF(m."RCode",'')                 AS r_code   -- LOT 입력칸(주요자재)
+                     , mcell_rkey(m."RCode")                AS r_code   -- LOT 입력칸(주요자재) = 양식에 나오는 R-품번만
+                     , NULLIF(m."RCode",'')                 AS r_code_all   -- 품목에 적힌 R-품번 전부(BOM 그대로)
                      , (CASE WHEN COALESCE(m."InspectYN",'N')='Y' THEN 19 ELSE 17 END) AS src_store
                      , sh."Name" AS src_store_name
                      , COALESCE(stk.stock, 0) AS stock
@@ -877,6 +878,12 @@ public class McellAssemblyService {
             if ("stock".equals(str(kid.get("source"))) && asInt(kid.get("stock_lot_id")) != null) {
                 bi.lots = new ArrayList<>();
                 bi.lots.add(new ProductionCreateService.LotInput(asInt(kid.get("stock_lot_id")), 1f));
+            } else if (asInt(kid.get("built_lot_id")) != null) {
+                /* ★ 조립한 자식이면 «이 유닛에서 만든 그 모듈 로트»를 소비한다.
+                     예전엔 로트 지정 없이 FIFO 라, 같은 모듈을 먼저 만든 다른 유닛의 로트가 빠져
+                     유닛끼리 모듈이 뒤바뀌어 추적(계보)이 틀어졌다 (7차 테스트에서 발견) */
+                bi.lots = new ArrayList<>();
+                bi.lots.add(new ProductionCreateService.LotInput(asInt(kid.get("built_lot_id")), 1f));
             }
             inputs.add(bi);
         }
@@ -1284,7 +1291,10 @@ public class McellAssemblyService {
                 .addValue("unitId", unitId).addValue("matId", matId);
         return this.sqlRunner.getRows("""
                 SELECT st.id AS step_id, st."Material_id" AS mat_id, st."Source" AS source,
-                       st."LotNumber" AS lot_number, st."StockMatLot_id" AS stock_lot_id
+                       st."LotNumber" AS lot_number, st."StockMatLot_id" AS stock_lot_id,
+                       (SELECT ml.id FROM mat_lot ml
+                         WHERE ml."SourceTableName" = 'mat_produce' AND ml."SourceDataPk" = st."MatProduce_id"
+                         ORDER BY ml.id LIMIT 1) AS built_lot_id
                   FROM mcell_unit_step st
                  WHERE st."McellUnit_id"=:unitId AND st."ParentMaterial_id"=:matId
                    AND COALESCE(st."_status",'a')='a'
@@ -1618,8 +1628,9 @@ public class McellAssemblyService {
                   SELECT DISTINCT m.id AS mat_id, m."Code" AS mat_code, m."Name" AS mat_name,
                          CASE WHEN m."Name" ~* '(메인|main)\\s*_?\\s*(보드|board|b''?d|pcb|기판)' AND m."Name" !~* '(led|ass)' THEN 1
                               WHEN m."Name" ~* 'RT\\s*[0-9]*\\s*(보드|board|B''D)' THEN 2
-                              WHEN m."Name" ~* 'LCD' AND m."Name" !~* 'ass' THEN 3 END AS slot,
-                         CASE WHEN m."Name" ~* '(보드|board)' THEN 0 ELSE 1 END AS pri
+                              /* ★ LCD 보드 — «LCD 기판»(M4-A)도 보드다. 스피커·케이블·하네스·LCD 패널은 보드가 아니다 */
+                              WHEN m."Name" ~* 'LCD' AND m."Name" !~* '(ass|스피커|케이블|하네스|브라켓|cable|speaker|bracket)' THEN 3 END AS slot,
+                         CASE WHEN m."Name" ~* '(보드|board|기판|pcb)' THEN 0 ELSE 1 END AS pri
                     FROM t JOIN material m ON m.id = t.mat_id
                 ) x
                  WHERE x.slot IS NOT NULL
@@ -2162,6 +2173,71 @@ public class McellAssemblyService {
         r.data = Map.of("result_id", asInt(ins.get("id")));
         return r;
     }
+    /* ══ ★ 7차 #2 — «Labelling 1» (M2·M4 #220 · M4A #180) 조립 공정 입력 ══
+         양식 = insp_form InspType 'label1' (유닛 품목에 연결) · 결과 = mcell_label1_result (유닛 × 항목 1행)
+         작업자 = 그 체크를 한 조립 작업자 (마지막 조립 단계의 작업자) */
+    public Map<String, Object> getLabel1(Integer unitId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> items = this.sqlRunner.getRows("""
+                SELECT i.id AS item_id, i."SeqNo" AS seq_no, i."ItemName" AS item_name, i."Criteria" AS criteria,
+                       f."Name" AS form_name,
+                       r."Result" AS result, r."Value" AS value, r."Actor_id" AS actor_id, pr."Name" AS actor_name,
+                       to_char(r."WorkDate",'yyyy-mm-dd') AS work_date
+                  FROM mcell_unit mu
+                  JOIN insp_form_mat fm ON fm."Material_id" = mu."Material_id"
+                  JOIN insp_form f ON f.id = fm."InspForm_id" AND f."InspType" = 'label1'
+                       AND COALESCE(f."UseYN",'Y') = 'Y' AND COALESCE(f."_status",'a') = 'a'
+                  JOIN insp_form_item i ON i."InspForm_id" = f.id AND COALESCE(i."_status",'a') = 'a'
+                  LEFT JOIN mcell_label1_result r ON r."McellUnit_id" = mu.id AND r."InspFormItem_id" = i.id
+                  LEFT JOIN person pr ON pr.id = r."Actor_id"
+                 WHERE mu.id = :uid
+                 ORDER BY f."SeqNo", f.id, i."SeqNo", i.id
+                """, new MapSqlParameterSource().addValue("uid", unitId));
+        out.put("items", items == null ? new ArrayList<>() : items);
+        return out;
+    }
+
+    @Transactional
+    public AjaxResult saveLabel1(Integer unitId, Integer itemId, String result, String value,
+                                 Integer actorId, Integer stepId, User user) {
+        AjaxResult r = new AjaxResult();
+        r.success = true;
+        MapSqlParameterSource p = new MapSqlParameterSource().addValue("uid", unitId).addValue("iid", itemId)
+                .addValue("res", result == null || result.isBlank() ? null : result.trim())
+                .addValue("val", value == null || value.isBlank() ? null : value.trim())
+                .addValue("aid", actorId).addValue("sid", stepId).addValue("userId", user.getId());
+        if (result == null || result.isBlank()) {
+            if (value == null || value.isBlank()) {
+                this.sqlRunner.execute("DELETE FROM mcell_label1_result WHERE \"McellUnit_id\" = :uid AND \"InspFormItem_id\" = :iid", p);
+                return r;
+            }
+        }
+        this.sqlRunner.execute("""
+                INSERT INTO mcell_label1_result ("McellUnit_id","InspFormItem_id","Result","Value","Actor_id","Step_id","WorkDate","_created","_creater_id")
+                VALUES (:uid, :iid, :res, :val, :aid, :sid, current_date, now(), :userId)
+                ON CONFLICT ("McellUnit_id","InspFormItem_id") DO UPDATE
+                   SET "Result" = COALESCE(EXCLUDED."Result", mcell_label1_result."Result"),
+                       "Value"  = COALESCE(EXCLUDED."Value", mcell_label1_result."Value"),
+                       "Actor_id" = COALESCE(EXCLUDED."Actor_id", mcell_label1_result."Actor_id"),
+                       "Step_id"  = COALESCE(EXCLUDED."Step_id", mcell_label1_result."Step_id"),
+                       "WorkDate" = current_date, "_modified" = now(), "_modifier_id" = :userId
+                """, p);
+        return r;
+    }
+
+    /** ★ 공정검사자 변경 (조립 작업자와 별도) */
+    @Transactional
+    public AjaxResult setProcInspActor(Integer resultId, Integer actorId, User user) {
+        AjaxResult r = new AjaxResult();
+        r.success = true;
+        int n = this.sqlRunner.execute("""
+                UPDATE mcell_proc_insp SET "Actor_id" = :actorId, "_modified" = now(), "_modifier_id" = :userId
+                 WHERE id = :rid AND "State" <> 'void'
+                """, new MapSqlParameterSource().addValue("rid", resultId).addValue("actorId", actorId).addValue("userId", user.getId()));
+        if (n == 0) { r.success = false; r.message = "검사 기록을 찾을 수 없습니다."; }
+        return r;
+    }
+
 
     /** 항목 합/불 · 측정값 저장 (result 비우면 삭제) */
     @Transactional

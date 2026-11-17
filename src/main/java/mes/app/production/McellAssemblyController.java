@@ -289,6 +289,35 @@ public class McellAssemblyController {
         return this.mcellAssemblyService.judgeProcInsp(resultId, failReason, (User) auth.getPrincipal());
     }
 
+    /** ★ 7차 #8 — 공정검사자 지정 (조립 작업자와 별도). 합격한 회차도 바꿀 수 있다 */
+    @PostMapping("/pi_actor")
+    @Transactional
+    public AjaxResult piActor(@RequestParam("result_id") Integer resultId,
+                              @RequestParam("actor_id") Integer actorId,
+                              Authentication auth) {
+        return this.mcellAssemblyService.setProcInspActor(resultId, actorId, (User) auth.getPrincipal());
+    }
+
+    /* ★ 7차 #2 — 제조공정관리 «Labelling 1»(M2·M4 #220 · M4A #180) 은 조립 공정에서 입력한다 */
+    @GetMapping("/label1")
+    public AjaxResult label1(@RequestParam("unit_id") Integer unitId) {
+        AjaxResult r = new AjaxResult();
+        r.data = this.mcellAssemblyService.getLabel1(unitId);
+        return r;
+    }
+
+    @PostMapping("/label1_save")
+    @Transactional
+    public AjaxResult label1Save(@RequestParam("unit_id") Integer unitId,
+                                 @RequestParam("item_id") Integer itemId,
+                                 @RequestParam(value = "result", required = false) String result,
+                                 @RequestParam(value = "value", required = false) String value,
+                                 @RequestParam(value = "actor_id", required = false) Integer actorId,
+                                 @RequestParam(value = "step_id", required = false) Integer stepId,
+                                 Authentication auth) {
+        return this.mcellAssemblyService.saveLabel1(unitId, itemId, result, value, actorId, stepId, (User) auth.getPrincipal());
+    }
+
     @PostMapping("/pi_revise")
     @Transactional
     public AjaxResult piRevise(@RequestParam("result_id") Integer resultId, Authentication auth) {

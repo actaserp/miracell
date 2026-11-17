@@ -179,9 +179,18 @@
         return (sn && !/^SN-/i.test(sn)) ? sn : '';
     }
     /* 성적서 번호 = 장비번호 뒤 6자리 (예: M4FO10010091 → 010091). 장비번호 부여 전이면 비운다 */
+    /* ★ 7차 #9 — 성적서 번호 = LCD 보드 S/N 뒤 5자리 (공정·완제품·최종 공통)
+         예) OM012J248S2023B → 2023B,  MLD 1023 → 1023
+         LCD 보드 = M2·M4 «AUDIO-LCD 보드», M4-A «LCD 기판» (LCD 스피커·LCD 패널 제외). S/N 없으면 비운다 */
+    function lcdSn(D) {
+        var x = (D.sns || []).filter(function (y) {
+            return /LCD\s*[_-]?\s*(보드|기판)|AUDIO-LCD/i.test(y.mat_name || '') && String(y.serial_no || '').trim();
+        })[0];
+        return x ? String(x.serial_no).trim() : '';
+    }
     function refNo(D) {
-        var n = equipNo(D).replace(/\s/g, '');
-        return n.length > 6 ? n.slice(-6) : n;
+        var n = lcdSn(D);
+        return n.length > 5 ? n.slice(-5).trim() : n;
     }
     /* 문서 머리 «Lot No.» = 장비번호. 부여 전이면 MES 유닛 로트 */
     function docLot(D) {
@@ -307,7 +316,22 @@
                     } else if (k === 'label1') {
                         /* ★ Labelling 1 (M4A #180 · M2/M4 #220) — 라벨 부착 수량은 바로 뒤 «Labelling1 공정검사»(#185 · #225)에서
                              세어 입력한다. 그 검사의 라벨 항목 값을 순서대로 «12 EA ☑» 로 넣고, 날짜·작업자도 그 검사 것으로 */
-                        /* ① 포장 체크의 «Lablelling 1 ·» 항목 (포장 화면에서 확인) */
+                        /* ⓪ ★ 7차 #2 — 조립 공정에서 입력한 «Labelling 1» (날짜·작업자 = 조립 작업자) */
+                        var l1 = (D.label1 || []).filter(function (x) { return x.result || x.value; });
+                        if (l1.length) {
+                            ptr.label1a = ptr.label1a || 0;
+                            arr(m.eas).forEach(function (ref, q) {
+                                var x = l1[ptr.label1a++];
+                                if (!x) return;
+                                var mv = /^\s*(\d+)\s*(ea|\uac1c)?\s*$/i.exec(String(x.value || ''));
+                                var nn = mv ? mv[1] : '';
+                                if (!nn && x.result === 'pass') { var me = /(\d+)\s*EA\s*$/i.exec(x.item_name || ''); if (me) nn = me[1]; }
+                                put(ref, (nn ? nn + ' EA ' : '______EA ') + (x.result === 'pass' ? '\u2611' : (x.result === 'fail' ? '\u2612' : '\u2610')));
+                                if (q === 0) { var rwa = String(ref).replace(/^[A-Z]+/, ''); put('G' + rwa, x.work_date); put('I' + rwa, x.actor_name); }
+                            });
+                            return;
+                        }
+                        /* ① 포장 체크의 «Lablelling 1 ·» 항목 (7차 이전 — 포장 화면에서 확인한 박스) */
                         var lpk = ((D.pack && D.pack.checks) || []).filter(function (x) { return /Lablelling 1 \u00b7/.test(x.item_name || ''); });
                         if (lpk.length) {
                             ptr.label1p = ptr.label1p || 0;
@@ -359,7 +383,9 @@
                     } else if (k === 'pack') {
                         // \u2605 \uc7ac\uacf5\ud488 \uccb4\ud06c\ub294 \uc5d1\uc140\uc5d0 \uce78\uc774 \uc5c6\ub2e4(\u00ab-\u00bb) \u2014 \uc21c\uc11c\ub300\ub85c \uce78\uc744 \ucc44\uc6b8 \ub54c \ube7c\uc57c \ub4a4 \uce78\uc774 \ubc00\ub9ac\uc9c0 \uc54a\ub294\ub2e4
                         var pc = packChecks(D, m.form).filter(function (x) { return !/\uc7ac\uacf5\ud488/.test(x.item_name || '') && !/Lablelling 1 \u00b7/.test(x.item_name || ''); });
-                        if (pc.length && D.pack) { put(m.date, D.pack.end_date); put(m.who, D.pack.actor_name); }
+                        if (pc.length && D.pack) {
+                            put(m.date, D.pack.end_date); put(m.who, D.pack.actor_name);
+                        }
                         ptr[m.form] = ptr[m.form] || 0;
                         arr(m.eas).forEach(function (ref) {
                             var x = pc[ptr[m.form]++];
@@ -528,7 +554,7 @@
         else if (shrink !== false) { al.setAttribute('shrinkToFit', '1'); al.removeAttribute('wrapText'); }
         /* ★ 양식 칸에 정렬이 안 정해져 있으면(일반) 가운데로 — 같은 열인데 줄마다 왼쪽·가운데가 섞여 보였다 */
         var h = al.getAttribute('horizontal');
-        if (center !== false && (!h || h === 'general')) al.setAttribute('horizontal', 'center');
+        if (center !== false && h !== 'centerContinuous') al.setAttribute('horizontal', 'center');
         if (!al.getAttribute('vertical')) al.setAttribute('vertical', 'center');
         nx.setAttribute('applyAlignment', '1');
         STY.cellXfs.appendChild(nx);
@@ -537,7 +563,72 @@
         STY.map[k] = idx;
         return idx;
     }
+    /* ★ 7차 #10 — 양식의 파란 글자(검사기준 등)를 검정으로. 빨강 등 다른 색은 그대로 둔다 */
+    function blackFonts(sdoc) {
+        var fonts = sdoc.getElementsByTagName('fonts')[0];
+        if (!fonts) return;
+        var BLUE_IDX = {4: 1, 12: 1, 30: 1, 39: 1, 48: 1};
+        Array.prototype.slice.call(fonts.getElementsByTagName('color')).forEach(function (c) {
+            var rgb = c.getAttribute('rgb'), blue = false;
+            if (rgb && rgb.length >= 6) {
+                var h = rgb.slice(-6), r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+                blue = b > 100 && b > r + 60 && b > g + 30;
+            } else if (c.getAttribute('indexed') != null) {
+                blue = !!BLUE_IDX[+c.getAttribute('indexed')];
+            } else if (c.getAttribute('theme') != null) {
+                blue = ['4', '8', '10'].indexOf(c.getAttribute('theme')) >= 0;   // 강조1(파랑)·하이퍼링크
+            }
+            if (blue) { ['theme', 'indexed', 'tint'].forEach(function (a) { c.removeAttribute(a); }); c.setAttribute('rgb', 'FF000000'); }
+        });
+    }
     var TALL = (typeof WeakSet !== 'undefined') ? new WeakSet() : {has: function () { return false; }, add: function () {}};
+    /* ★ 7차 #11 — 한 번호(NO 칸 병합) 안에서 작업일자(G)·작업자(I) 칸이 여러 덩어리로 나뉜 양식이 있다
+         (#200-3 의 «재공품» 줄, #200-4 의 «FRAGILE·영문 라벨» 줄 옆이 따로 병합). 첫 덩어리만 채우면
+         아래 덩어리가 빈 칸으로 남아 «출력 위치 오류»처럼 보인다 → 같은 번호의 빈 덩어리에도 같은 값 */
+    /* ★ 양식 아래 «승인 일자 / Approval date · 승인 / Approval» 글자가 옆 빈칸으로 넘쳐 있는데 병합이 안 돼 있어
+         인쇄(LibreOffice)에서 두 칸 사이 세로 테두리가 글자 한가운데로 지나간다 → 글자 칸 + 오른쪽 빈칸을 병합 */
+    function colName(i) { var s = '', n = i + 1; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }   // 0부터
+    function mergeApproval(xml, sst) {
+        var strs = Array.prototype.slice.call(sst.getElementsByTagName('si')).map(function (x) { return x.textContent; });
+        var ns = xml.documentElement.namespaceURI;
+        var mcs = xml.getElementsByTagNameNS(ns, 'mergeCells')[0];
+        var merged = {};
+        Array.prototype.slice.call(xml.getElementsByTagNameNS(ns, 'mergeCell')).forEach(function (m) {
+            var p = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m.getAttribute('ref')); if (!p) return;
+            for (var r = +p[2]; r <= +p[4]; r++) for (var c = colIdx(p[1]); c <= colIdx(p[3]); c++) merged[c + ':' + r] = 1;
+        });
+        var cellAt = {};
+        Array.prototype.slice.call(xml.getElementsByTagNameNS(ns, 'c')).forEach(function (c) { cellAt[c.getAttribute('r')] = c; });
+        Object.keys(cellAt).forEach(function (ref) {
+            var c = cellAt[ref]; if (c.getAttribute('t') !== 's') return;
+            var v = c.getElementsByTagNameNS(ns, 'v')[0]; if (!v) return;
+            if (!/^\s*\uc2b9\uc778/.test(strs[+v.textContent] || '')) return;   // «승인 …»
+            var p = splitRef(ref), ci = colIdx(p.col), nx = colName(ci + 1) + p.row;
+            if (merged[ci + ':' + p.row] || merged[(ci + 1) + ':' + p.row]) return;
+            var n = cellAt[nx]; if (n && (n.getElementsByTagNameNS(ns, 'v')[0] || n.getElementsByTagNameNS(ns, 'is')[0])) return;
+            if (!mcs) { mcs = xml.createElementNS(ns, 'mergeCells'); var sdn = xml.getElementsByTagNameNS(ns, 'sheetData')[0]; sdn.parentNode.insertBefore(mcs, sdn.nextSibling); }
+            var m = xml.createElementNS(ns, 'mergeCell'); m.setAttribute('ref', ref + ':' + nx); mcs.appendChild(m);
+            mcs.setAttribute('count', String(mcs.getElementsByTagNameNS(ns, 'mergeCell').length));
+        });
+    }
+    function spreadBlock(xml, cells) {
+        var ms = Array.prototype.slice.call(xml.getElementsByTagNameNS(xml.documentElement.namespaceURI, 'mergeCell')).map(function (m) {
+            var p = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m.getAttribute('ref')); return p ? {c1: p[1], r1: +p[2], c2: p[3], r2: +p[4]} : null;
+        }).filter(Boolean);
+        var inner = {};   // 병합 안쪽(왼쪽 위가 아닌) 칸
+        ms.forEach(function (m) { if (m.c1 !== m.c2) return; for (var r = m.r1 + 1; r <= m.r2; r++) inner[m.c1 + r] = 1; });
+        ms.filter(function (m) { return m.c1 === 'A' && m.c2 === 'A' && m.r2 > m.r1; }).forEach(function (b) {
+            ['G', 'I'].forEach(function (col) {
+                var src = null, empty = [];
+                for (var r = b.r1; r <= b.r2; r++) {
+                    var ref = col + r; if (inner[ref]) continue;
+                    if (cells[ref] != null && cells[ref] !== '') { if (src == null) src = cells[ref]; }
+                    else empty.push(ref);
+                }
+                if (src != null) empty.forEach(function (ref) { cells[ref] = src; });
+            });
+        });
+    }
     function setCell(xml, sheetData, ref, text) {
         var ns = sheetData.namespaceURI, p = splitRef(ref);
         var rows = sheetData.getElementsByTagNameNS(ns, 'row'), row = null, before = null;
@@ -565,7 +656,9 @@
         while (cell.firstChild) cell.removeChild(cell.firstChild);   // \uc218\uc2dd\u00b7\uac12 \uc81c\uac70
         var two = String(text).indexOf('\n') >= 0;
         // 긴 글(«Lot No. : …» 머리칸 등)은 양식 정렬 그대로, 짧은 값(판정·날짜·검사자·LOT)은 가운데
-        if (STY) cell.setAttribute('s', shrinkStyle(cell.getAttribute('s'), two, two || String(text).length > 6, two || String(text).length <= 24));
+        // ★ 7차 #7 — 출력 값은 가운데 정렬로 통일. 문서 머리칸(«Lot No. : …»)만 양식 정렬 그대로
+        var head = /^Lot No\. :/.test(String(text));
+        if (STY) cell.setAttribute('s', shrinkStyle(cell.getAttribute('s'), two, two || String(text).length > 6, !head));
         if (two && !KEEP_HT[ref]) {   // ★ 두 줄이면 행 높이를 늘린다 (양식의 «LOT / S/N» 두 줄 모양)
             var ht = parseFloat(row.getAttribute('ht') || '15');
             if (!TALL.has(row)) { row.setAttribute('ht', String(Math.max(ht * 1.8, 30))); row.setAttribute('customHeight', '1'); TALL.add(row); }
@@ -721,29 +814,32 @@
                         var c = parse(ct), ov = c.getElementsByTagName('Override');
                         for (var j = ov.length - 1; j >= 0; j--) if (/calcChain/.test(ov[j].getAttribute('PartName'))) ov[j].parentNode.removeChild(ov[j]);
                         zip.file('[Content_Types].xml', ser(c));
-                        return Promise.all([zip.file(path).async('string'),
-                            ((doc === 'F705-33' || doc === 'F803-8') && zip.file('xl/sharedStrings.xml')) ? zip.file('xl/sharedStrings.xml').async('string') : null]);
+                        return inCellPics(zip, path).catch(function (e) { console.warn('[mcell_doc] in-cell pics', e); })
+                            .then(function () { return Promise.all([zip.file(path).async('string'),
+                                zip.file('xl/sharedStrings.xml') ? zip.file('xl/sharedStrings.xml').async('string') : null]); });
                     }).then(function (a2) {
                         var sx = a2[0], xml = parse(sx), sd = xml.getElementsByTagName('sheetData')[0];
-                        var TPL = (doc === 'F705-33' || doc === 'F803-8') ? readCells(sd, a2[1] ? parse(a2[1]) : null) : null;   // ★ 양식 원래 글자 (R-품번 읽기용)
+                        var TPL = (doc === 'F705-33' || doc === 'F803-8') ? readCells(sd, a2[1] ? parse(a2[1]) : null) : null;
+                        if (a2[1]) mergeApproval(xml, parse(a2[1]));   // ★ «승인 일자 / Approval date» 글자 가운데 세로선   // ★ 양식 원래 글자 (R-품번 읽기용)
                         // \uc591\uc2dd\uc5d0 \ub0a8\uc544 \uc788\ub358 \uc218\uc2dd \uc624\ub958(#VALUE!) \uce78\uc740 \ube44\uc6b4\ub2e4
                         Array.prototype.slice.call(sd.getElementsByTagNameNS(sd.namespaceURI, 'c')).forEach(function (c) {
                             if (c.getAttribute('t') === 'e') { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); }
                         });
                         CHK_MARKS = []; KEEP_HT = {};
                         var cells = cellsFor(doc, model, D);
-                        if (TPL && doc === 'F705-33') { rcodeFill(TPL, D, cells); wipFill(TPL, D, cells); }
+                        if (TPL && doc === 'F705-33') { rcodeFill(TPL, D, cells); wipFill(TPL, D, cells); spreadBlock(xml, cells); }
                         if (TPL && doc === 'F803-8') applyChk(TPL, cells);
                         return zip.file('xl/styles.xml').async('string').then(function (stx) {
                             var sdoc = parse(stx), cx = sdoc.getElementsByTagName('cellXfs')[0];
                             STY = cx ? {doc: sdoc, ns: cx.namespaceURI, cellXfs: cx, map: {}} : null;
+                            blackFonts(sdoc);
                             Object.keys(cells).forEach(function (ref) { setCell(xml, sd, ref, cells[ref]); });
                             if (STY) zip.file('xl/styles.xml', ser(sdoc));
                             STY = null;
                             zip.file(path, ser(xml));
                             // \u2605 \ucd5c\uc885\uac80\uc0ac \u2014 \ucd9c\uace0\ub77c\ubca8 \uc0ac\uc9c4\uc744 \u00ab\ucd9c\uace0\ub77c\ubca8\ubd80\ucc29\u00bb \uce78(D9:F13)\uc5d0 \ub123\ub294\ub2e4
                             var ph = (doc === 'F803-8') ? D.label_photo : null;
-                            return (ph && ph.url ? addPhoto(zip, path, photoRange(D), ph.url).catch(function (e) { console.warn('[mcell_doc] photo', e); }) : Promise.resolve())
+                            return (ph && ph.url ? addPhoto(zip, path, photoRange(D, model), ph.url).catch(function (e) { console.warn('[mcell_doc] photo', e); }) : Promise.resolve())
                                 .then(function () {
                                     return zip.generateAsync({type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
                                 });
@@ -753,11 +849,166 @@
         });
     }
     /* \u2500\u2500 \u2605 \uc0ac\uc9c4 \ub123\uae30 (\uc591\uc2dd \uc2dc\ud2b8\uc758 \uae30\uc874 \uadf8\ub9bc\ud310\uc5d0 \ud55c \uc7a5 \ucd94\uac00) \u2500\u2500 */
-    function photoRange(D) {
-        // \uac80\uc0ac \uc591\uc2dd(FP-ALL-FINAL) \uba38\ub9ac\uce78\uc5d0 "photo":"D9:F13" \uc744 \ub123\uc73c\uba74 \uadf8 \uce78\uc744 \uc4f4\ub2e4
+    /* ★ 7차 #6 — 출고라벨 사진 칸. V2 양식(11/17)은 #20-3 해외 라벨 줄이 하나 늘어 D10:F14.
+         예전 양식으로 출력하는 제품(얼린 매핑이 있는 버전)은 D9:F13 그대로 */
+    function photoRange(D, model) {
+        var ver = model ? verOf('F803-8', model, D) : null;
+        if (ver && ver.map_json) return 'D9:F13';
         var f = (D.doc_forms || []).filter(function (x) { return x.doc_code === 'F803-8'; })[0];
         var h = f ? pcm(f.cell_map) : {};
-        return h.photo || 'D9:F13';
+        return h.photo || 'D10:F14';
+    }
+    /* ★ 7차 #5 — 엑셀 «셀 안 그림»(그림을 셀에 배치 · richData)은 LibreOffice(인쇄 PDF)가 못 그려 #VALUE! 로 나온다.
+         그 칸을 «셀 위 그림»(그림판)으로 바꿔 넣는다 : 병합 영역 안에 비율 유지 · 가운데 */
+    function imgSize(b) {
+        var u = new Uint8Array(b);
+        if (u[0] === 0x89 && u[1] === 0x50) return {w: (u[16] << 24 | u[17] << 16 | u[18] << 8 | u[19]) >>> 0, h: (u[20] << 24 | u[21] << 16 | u[22] << 8 | u[23]) >>> 0};
+        if (u[0] === 0xFF && u[1] === 0xD8) {
+            var i = 2;
+            while (i < u.length - 9) {
+                if (u[i] !== 0xFF) { i++; continue; }
+                var mk = u[i + 1], len = u[i + 2] << 8 | u[i + 3];
+                if (mk >= 0xC0 && mk <= 0xCF && mk !== 0xC4 && mk !== 0xC8 && mk !== 0xCC) return {h: u[i + 5] << 8 | u[i + 6], w: u[i + 7] << 8 | u[i + 8]};
+                i += 2 + len;
+            }
+        }
+        return {w: 4, h: 3};
+    }
+    function inCellPics(zip, path) {
+        if (!zip.file('xl/metadata.xml') || !zip.file('xl/richData/rdrichvalue.xml') || !zip.file('xl/richData/richValueRel.xml')) return Promise.resolve();
+        var relDir = path.substring(0, path.lastIndexOf('/')), sRels = relDir + '/_rels/' + path.substring(path.lastIndexOf('/') + 1) + '.rels';
+        var rvRelsP = 'xl/richData/_rels/richValueRel.xml.rels';
+        return Promise.all([zip.file(path).async('string'), zip.file('xl/metadata.xml').async('string'),
+            zip.file('xl/richData/rdrichvalue.xml').async('string'), zip.file('xl/richData/richValueRel.xml').async('string'),
+            zip.file(rvRelsP) ? zip.file(rvRelsP).async('string') : '', zip.file(sRels) ? zip.file(sRels).async('string') : null
+        ]).then(function (a) {
+            var sx = parse(a[0]), ns = sx.documentElement.namespaceURI;
+            var cs = Array.prototype.slice.call(sx.getElementsByTagNameNS(ns, 'c')).filter(function (c) { return c.getAttribute('vm'); });
+            // vm(1부터) → futureMetadata bk → rvb i → rv 첫 값 = richValueRel 순번 → 이미지 경로
+            var md = parse(a[1]), fm = md.getElementsByTagName('futureMetadata')[0], bks = fm ? fm.getElementsByTagName('bk') : [];
+            var rvs = parse(a[2]).getElementsByTagName('rv');
+            var rels = parse(a[3]).getElementsByTagName('rel'), rr = a[4] ? parse(a[4]).getElementsByTagName('Relationship') : [];
+            function imgOf(vm) {
+                var bk = bks[+vm - 1]; if (!bk) return null;
+                var rvb = bk.getElementsByTagNameNS('*', 'rvb')[0]; if (!rvb) return null;
+                var rv = rvs[+rvb.getAttribute('i')]; if (!rv) return null;
+                var v = rv.getElementsByTagName('v')[0], rel = v ? rels[+v.textContent] : null; if (!rel) return null;
+                var id = rel.getAttributeNS(NS_REL, 'id') || rel.getAttribute('r:id');
+                for (var i = 0; i < rr.length; i++) if (rr[i].getAttribute('Id') === id) return normPath('xl/richData/' + rr[i].getAttribute('Target'));
+                return null;
+            }
+            // 열 너비(px) · 행 높이(pt)
+            var fp = sx.getElementsByTagNameNS(ns, 'sheetFormatPr')[0];
+            var defRow = fp ? parseFloat(fp.getAttribute('defaultRowHeight') || '15') : 15;
+            var defColW = fp && fp.getAttribute('defaultColWidth') ? parseFloat(fp.getAttribute('defaultColWidth')) : 9;
+            var colW = {}, cols = sx.getElementsByTagNameNS(ns, 'col');
+            for (var i = 0; i < cols.length; i++) for (var k = +cols[i].getAttribute('min'); k <= Math.min(+cols[i].getAttribute('max'), 200); k++)
+                colW[k] = parseFloat(cols[i].getAttribute('width') || defColW);
+            var rowH = {}, rws = sx.getElementsByTagNameNS(ns, 'row');
+            for (i = 0; i < rws.length; i++) if (rws[i].getAttribute('ht')) rowH[+rws[i].getAttribute('r')] = parseFloat(rws[i].getAttribute('ht'));
+            function cwE(c) { return Math.floor((colW[c] || defColW) * 7 + 5) * 9525; }   // 1부터
+            function rhE(r) { return Math.round((rowH[r] || defRow) * 12700); }
+            function xAt(c) { var x = 0; for (var k = 1; k < c; k++) x += cwE(k); return x; }
+            function yAt(r) { var y = 0; for (var k = 1; k < r; k++) y += rhE(k); return y; }
+            function posX(c, off) { while (off >= cwE(c)) { off -= cwE(c); c++; } return {c: c, off: off}; }
+            function posY(r, off) { while (off >= rhE(r)) { off -= rhE(r); r++; } return {r: r, off: off}; }
+            var merges = Array.prototype.slice.call(sx.getElementsByTagNameNS(ns, 'mergeCell')).map(function (m) {
+                var p = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m.getAttribute('ref')); if (!p) return null;
+                return {c1: colIdx(p[1]) + 1, r1: +p[2], c2: colIdx(p[3]) + 1, r2: +p[4]};
+            }).filter(Boolean);
+            var dr = sx.getElementsByTagNameNS(ns, 'drawing')[0];
+            if (!dr || a[5] == null) return;   // 그림판이 없는 양식은 손대지 않는다
+            var did = dr.getAttributeNS(NS_REL, 'id') || dr.getAttribute('r:id'), dPath = null, srl = parse(a[5]).getElementsByTagName('Relationship');
+            for (i = 0; i < srl.length; i++) if (srl[i].getAttribute('Id') === did) { var t = srl[i].getAttribute('Target'); dPath = t.charAt(0) === '/' ? t.substring(1) : normPath(relDir + '/' + t); }
+            if (!dPath || !zip.file(dPath)) return;
+            var dDir = dPath.substring(0, dPath.lastIndexOf('/')), dRels = dDir + '/_rels/' + dPath.substring(dPath.lastIndexOf('/') + 1) + '.rels';
+            var jobs = cs.map(function (c) { return {c: c, img: imgOf(c.getAttribute('vm'))}; }).filter(function (j) { return j.img && zip.file(j.img); });
+            return Promise.all([zip.file(dPath).async('string'), zip.file(dRels) ? zip.file(dRels).async('string') :
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>']
+                .concat(jobs.map(function (j) { return zip.file(j.img).async('arraybuffer'); }))).then(function (b) {
+                var dd = parse(b[0]), drel = parse(b[1]), root = drel.documentElement;
+                var X = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing', A = 'http://schemas.openxmlformats.org/drawingml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+                /* ★ 7차 #5 — 양식에 원래 있던 그림 중 칸(병합 영역) 아래로 삐져나온 것은 칸 안으로 줄인다.
+                     양식 그림이 아래 줄(공정검사 «합격» 칸)을 몇 pt 덮고 있었다 — 엑셀은 행 높이를 넉넉히 그려서
+                     안 보였지만 인쇄(LibreOffice)에서는 판정 글자를 가린다 */
+                Array.prototype.slice.call(dd.documentElement.childNodes).forEach(function (an) {
+                    if (an.nodeType !== 1 || an.localName !== 'twoCellAnchor') return;
+                    var fr = an.getElementsByTagNameNS(X, 'from')[0], to = an.getElementsByTagNameNS(X, 'to')[0];
+                    var xf = an.getElementsByTagNameNS(A, 'xfrm')[0];
+                    var ext = xf ? xf.getElementsByTagNameNS(A, 'ext')[0] : null;   // ★ blip 의 extLst 안 a:ext 와 헷갈리지 않게
+                    if (!fr || !to || !ext || !an.getElementsByTagNameNS(X, 'pic')[0]) return;
+                    var g = function (el, t) { return +el.getElementsByTagNameNS(X, t)[0].textContent; };
+                    var c0 = g(fr, 'col') + 1, r0 = g(fr, 'row') + 1, roff = g(fr, 'rowOff'), coff = g(fr, 'colOff');
+                    var mg = merges.filter(function (m) { return c0 >= m.c1 && c0 <= m.c2 && r0 >= m.r1 && r0 <= m.r2; })[0];
+                    if (!mg) return;
+                    /* 높이가 비어 있는(자동) 행은 엑셀은 기본 높이로, LibreOffice 는 글자 기준으로 더 낮게 그린다 → 그림 칸에서는 기본 높이로 못박는다 */
+                    for (var kk = mg.r1; kk <= mg.r2; kk++) if (!rowH[kk]) {
+                        var rowEl = Array.prototype.slice.call(rws).filter(function (x) { return +x.getAttribute('r') === kk; })[0];
+                        if (rowEl) { rowEl.setAttribute('ht', String(defRow)); rowEl.setAttribute('customHeight', '1'); rowH[kk] = defRow; }
+                    }
+                    var top = 0, H = 0, k;
+                    for (k = mg.r1; k < r0; k++) top += rhE(k);
+                    for (k = mg.r1; k <= mg.r2; k++) H += rhE(k);
+                    // 여유 = 칸의 8% (LibreOffice 는 같은 pt 라도 행을 조금 낮게 그린다 — 실측)
+                    var y0 = top + roff, cx = +ext.getAttribute('cx'), cy = +ext.getAttribute('cy');
+                    var padY = Math.max(19050, Math.round(H * 0.08));
+                    var left = 0, W = 0;
+                    for (k = mg.c1; k < c0; k++) left += cwE(k);
+                    for (k = mg.c1; k <= mg.c2; k++) W += cwE(k);
+                    var padX = Math.max(19050, Math.round(W * 0.04)), xL = left + coff;
+                    if (cy <= 0 || cx <= 0) return;
+                    var sy = (y0 + cy > H - padY) ? (H - padY - y0) / cy : 1;
+                    // 세로로 삐져나온 것만 (가로는 양식 그대로 — 줄이면 사진이 너무 작아진다). 많이 넘치는 건 앵커가 다른 칸이라 건드리지 않는다
+                    if (sy < 0.6) sy = 1;   // 많이 넘치는 건 앵커가 다른 칸 — 세로는 건드리지 않는다
+                    // ★ 가로 — 칸(완성품 열) 오른쪽으로 삐져나와 작업일자를 가리는 그림은 칸 폭에 맞춘다
+                    var sxx = (xL + cx > W - padX) ? (W - 2 * padX) / cx : 1;
+                    if (sxx < 0.4) sxx = 1;
+                    var s2 = Math.min(sy, sxx);
+                    if (s2 >= 1) return;
+                    var ncx = Math.round(cx * s2), ncy = Math.round(cy * s2);
+                    ext.setAttribute('cx', ncx); ext.setAttribute('cy', ncy);
+                    // 가로는 칸 가운데로
+                    var nxL = (sxx < 1) ? Math.round((W - ncx) / 2) : xL + Math.round((cx - ncx) / 2);   // 가로로 줄였으면 칸 가운데
+                    var f1 = posX(mg.c1, nxL), b1 = posX(mg.c1, nxL + ncx), b2y = posY(r0, roff + ncy);
+                    var set = function (el, t, v) { el.getElementsByTagNameNS(X, t)[0].textContent = String(v); };
+                    set(fr, 'col', f1.c - 1); set(fr, 'colOff', f1.off);
+                    set(to, 'col', b1.c - 1); set(to, 'colOff', b1.off); set(to, 'row', b2y.r - 1); set(to, 'rowOff', b2y.off);
+                    var off = xf.getElementsByTagNameNS(A, 'off')[0];
+                    if (off) off.setAttribute('x', String(xAt(mg.c1) + nxL));
+                });
+                jobs.forEach(function (j, n) {
+                    var p = splitRef(j.c.getAttribute('r')), c0 = p.cn, r0 = p.row;
+                    var mg = merges.filter(function (m) { return c0 >= m.c1 && c0 <= m.c2 && r0 >= m.r1 && r0 <= m.r2; })[0] || {c1: c0, r1: r0, c2: c0, r2: r0};
+                    var W = 0, H = 0, k;
+                    for (k = mg.c1; k <= mg.c2; k++) W += cwE(k);
+                    for (k = mg.r1; k <= mg.r2; k++) H += rhE(k);
+                    var pad = 38100, sz = imgSize(b[2 + n]);
+                    var s = Math.min((W - 2 * pad) / sz.w, (H - 2 * pad) / sz.h), cx = Math.max(1, Math.round(sz.w * s)), cy = Math.max(1, Math.round(sz.h * s));
+                    var ox = Math.round((W - cx) / 2), oy = Math.round((H - cy) / 2);
+                    var f1 = posX(mg.c1, ox), g1 = posY(mg.r1, oy), f2 = posX(mg.c1, ox + cx), g2 = posY(mg.r1, oy + cy);
+                    var rid = 'rIdCellPic' + (n + 1);
+                    var rel = drel.createElementNS(root.namespaceURI, 'Relationship');
+                    rel.setAttribute('Id', rid);
+                    rel.setAttribute('Type', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image');
+                    rel.setAttribute('Target', '../' + j.img.replace(/^xl\//, ''));
+                    root.appendChild(rel);
+                    var frag = '<xdr:twoCellAnchor xmlns:xdr="' + X + '" xmlns:a="' + A + '" xmlns:r="' + R + '" editAs="oneCell">' +
+                        '<xdr:from><xdr:col>' + (f1.c - 1) + '</xdr:col><xdr:colOff>' + f1.off + '</xdr:colOff><xdr:row>' + (g1.r - 1) + '</xdr:row><xdr:rowOff>' + g1.off + '</xdr:rowOff></xdr:from>' +
+                        '<xdr:to><xdr:col>' + (f2.c - 1) + '</xdr:col><xdr:colOff>' + f2.off + '</xdr:colOff><xdr:row>' + (g2.r - 1) + '</xdr:row><xdr:rowOff>' + g2.off + '</xdr:rowOff></xdr:to>' +
+                        '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (8001 + n) + '" name="CellPic' + (n + 1) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+                        '<xdr:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+                        '<xdr:spPr><a:xfrm><a:off x="' + (xAt(mg.c1) + ox) + '" y="' + (yAt(mg.r1) + oy) + '"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>';
+                    dd.documentElement.appendChild(dd.importNode(parse(frag).documentElement, true));
+                    // 셀 쪽 «셀 안 그림» 표시는 지운다 (값 비움)
+                    j.c.removeAttribute('vm');
+                    while (j.c.firstChild) j.c.removeChild(j.c.firstChild);
+                    j.c.removeAttribute('t');
+                });
+                zip.file(dPath, ser(dd));
+                zip.file(dRels, ser(drel));
+                zip.file(path, ser(sx));
+            });
+        });
     }
     function colIdx(letters) { var n = 0; for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64); return n - 1; }
     function addPhoto(zip, sheetPath, range, url) {
@@ -987,7 +1238,9 @@
             '<button class="mdoc-x" data-x>\ub2eb\uae30</button></div>' +
             docs.map(function (doc) {
                 var n = (D.attach_cnt && D.attach_cnt[doc]) || 0, open = S.openDoc === doc, here = mine.indexOf(doc) >= 0;
-                var pr = progress(doc), done = pr.length && pr.every(function (c) { return c.st === 'ok'; });
+                // ★ «양식 Rev» 칩은 진행 상태가 아니라 안내 — 작성 완료 판단에서 뺀다 (빼지 않으면 늘 «작성 중»)
+                var pr = progress(doc), prog = pr.filter(function (c) { return c.proc !== '\uc591\uc2dd'; });
+                var done = prog.length && prog.every(function (c) { return c.st === 'ok'; });
                 return '<div class="mdoc-row' + (here ? ' here' : '') + '"><div class="mdoc-top"><div class="mdoc-nm"><b>' + esc(DOC_NAMES[doc]) + '</b> ' +
                     (here ? '<span class="mdoc-badge here">\uc774 \uacf5\uc815</span> ' : '') +
                     '<span class="mdoc-badge ' + (done ? 'ok' : 'no') + '">' + (done ? '\uc791\uc131 \uc644\ub8cc' : '\uc791\uc131 \uc911') + '</span>' +

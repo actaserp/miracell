@@ -239,6 +239,18 @@ public class McellDocService {
 		}
 		out.put("pack", pack);
 
+		// ── ★ 7차 #2 — «Labelling 1»(#220 · #180) 조립 공정 입력 결과 ──
+		out.put("label1", this.sqlRunner.getRows("""
+                SELECT i."SeqNo" AS seq_no, i."ItemName" AS item_name, r."Result" AS result, r."Value" AS value,
+                       pr."Name" AS actor_name, to_char(r."WorkDate",'yyyy-mm-dd') AS work_date
+                  FROM mcell_label1_result r
+                  JOIN insp_form_item i ON i.id = r."InspFormItem_id"
+                  JOIN insp_form f ON f.id = i."InspForm_id"
+                  LEFT JOIN person pr ON pr.id = r."Actor_id"
+                 WHERE r."McellUnit_id" = :uid
+                 ORDER BY f."SeqNo", f.id, i."SeqNo", i.id
+                """, new MapSqlParameterSource().addValue("uid", asInt(unit.get("unit_id")))));
+
 		// ── ★ 최종검사 출고라벨 사진 — 최종검사(F803-8) 첨부 중 첫 이미지, 없으면 포장 사진 마지막 장 ──
 		Map<String, Object> ph = this.sqlRunner.getRow("""
                 SELECT id AS file_id, "ExtName" AS ext FROM attach_file
