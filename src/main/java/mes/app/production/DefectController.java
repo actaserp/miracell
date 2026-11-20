@@ -351,6 +351,23 @@ public class DefectController {
 		return r;
 	}
 
+	/** Q-Point(원인 · 재발방지 대책) 저장 — 사업계획서 「검사: Q-Point 작성 재발 방지에 활용」 */
+	@PostMapping("/qpoint_save")
+	public AjaxResult qpointSave(@RequestParam Integer defect_id,
+								 @RequestParam(required = false) String qp_cause,
+								 @RequestParam(required = false) String qp_action,
+								 HttpServletRequest request) {
+		AjaxResult r = new AjaxResult();
+		User user = (User) request.getAttribute("user");
+		if (defect_id == null || defect_id == 0) {
+			r.success = false; r.message = "대상이 없습니다."; return r;
+		}
+		String c = (qp_cause  == null || qp_cause.isBlank())  ? null : qp_cause.trim();
+		String a = (qp_action == null || qp_action.isBlank()) ? null : qp_action.trim();
+		this.defectService.saveQpoint(defect_id, c, a, user);
+		return r;
+	}
+
 	@PostMapping("/delete")
 	public AjaxResult delete(@RequestParam(required = false) Integer defect_id) {
 		AjaxResult r = new AjaxResult();

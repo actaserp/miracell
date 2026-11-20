@@ -10,7 +10,11 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
+import mes.app.notification.NotificationService;
+import mes.app.notification.NotificationTargetService;
+import mes.domain.entity.Notification;
 import mes.domain.services.SqlRunner;
+import org.springframework.beans.factory.annotation.Value;
 
 /**
  * 클린룸 이탈 이력 기록기.
@@ -37,6 +41,19 @@ public class EnvAlarmRecorder {
 
 	@Autowired
 	private SqlRunner sqlRunner;
+
+	@Autowired
+	private NotificationService notificationService;
+
+	@Autowired
+	private NotificationTargetService notificationTargetService;
+
+	/**
+	 * ★ 알림 수신자 = 이 메뉴에 「알림(A)」 권한이 있는 사용자 그룹 (공용 알림과 같은 규칙).
+	 *   [사용자그룹 메뉴권한]에서 클린룸 이력 메뉴에 A 를 체크한 그룹이 받는다.
+	 */
+	@Value("${env.alarm.menu-code:env_history}")
+	private String alarmMenuCode;
 
 	/** sensor_id → 연속 이탈 횟수 */
 	private final Map<Integer, Integer> outCnt = new HashMap<>();
@@ -105,6 +122,7 @@ public class EnvAlarmRecorder {
 							     , :start_val, :val, s.spjangcd
 							  FROM env_sensor s WHERE s.id = :sid
 							""", p);
+					notifyAlarm(r, val, high);
 				}
 			} else {
 				outCnt.put(sid, 0);
@@ -114,6 +132,39 @@ public class EnvAlarmRecorder {
 						 WHERE sensor_id = :sid AND end_time IS NULL AND _status = 'a'
 						""", p);
 			}
+		}
+	}
+
+	/**
+	 * 이탈 발생 알림 — 앱 알림(SSE) + 휴대폰 푸시(PushService).
+	 * ★ 기록은 위에서 이미 끝났다. 알림이 실패해도 이력은 남는다.
+	 */
+	private void notifyAlarm(Map<String, Object> r, Double val, boolean high) {
+		try {
+			String spjangcd = r.get("spjangcd") == null ? "ZZ" : String.valueOf(r.get("spjangcd"));
+			List<String> receivers = notificationTargetService.findReceivers(alarmMenuCode, spjangcd, 1);
+			if (receivers == null || receivers.isEmpty()) return;
+
+			String where = r.get("group_name") != null ? String.valueOf(r.get("group_name"))
+					: String.valueOf(r.get("tag_name"));
+			String kind = r.get("kind") == null ? "" : String.valueOf(r.get("kind"));
+			String unit = r.get("unit") == null ? "" : String.valueOf(r.get("unit"));
+			String range = (r.get("min_val") == null ? "" : String.valueOf(r.get("min_val"))) + " ~ "
+					+ (r.get("max_val") == null ? "" : String.valueOf(r.get("max_val")));
+
+			Notification base = new Notification();
+			base.setDomain(alarmMenuCode);
+			base.setAction("ENV_ALARM");
+			base.setTargetId(String.valueOf(r.get("id")));
+			base.setTitle("클린룸 환경 이탈");
+			base.setMessage(where + " " + kind + " " + val + unit + (high ? " (상한 초과)" : " (하한 미달)")
+					+ " · 기준 " + range);
+			base.setSenderUserId("system");
+			base.setSpjangcd(spjangcd);
+
+			for (String rcv : receivers) notificationService.save(base, rcv);
+		} catch (Exception e) {
+			e.printStackTrace();
 		}
 	}
 }

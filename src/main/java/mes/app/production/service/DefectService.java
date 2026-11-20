@@ -519,6 +519,9 @@ public class DefectService {
                      , d."DefectTypeEtc"                               AS defect_type_etc
                      , d."Actor_id"                                    AS actor_id
                      , d."JobResponse_id"                              AS job_res_id
+                     , d."QpCause"                                     AS qp_cause    -- ★ Q-Point
+                     , d."QpAction"                                    AS qp_action
+                     , to_char(d."QpAt", 'yyyy-mm-dd hh24:mi')         AS qp_at
                   FROM defect_regist d
                   LEFT JOIN process     p  ON p.id  = d."Process_id"
                   LEFT JOIN material    m  ON m.id  = d."Material_id"
@@ -726,6 +729,31 @@ public class DefectService {
 	 *   수량·자재를 바꾸려면 삭제하고 다시 등록한다(화면이 그렇게 안내한다).
 	 */
 	@Transactional
+	/**
+	 * Q-Point(원인 · 재발방지 대책) 저장.
+	 * 재고와 무관한 기록이라 수정 모드와 따로, 언제든 저장할 수 있다.
+	 * 결합불량이면 같은 묶음(GroupNo) 전체에 같은 내용을 남긴다.
+	 */
+	public void saveQpoint(int defectId, String cause, String action, User user) {
+		MapSqlParameterSource p = new MapSqlParameterSource();
+		p.addValue("id", defectId);
+		p.addValue("cause", cause);
+		p.addValue("action", action);
+		p.addValue("uid", user == null ? null : user.getId());
+		this.sqlRunner.execute("""
+                UPDATE defect_regist
+                   SET "QpCause"   = CAST(:cause AS varchar)
+                     , "QpAction"  = CAST(:action AS varchar)
+                     , "QpAt"      = CASE WHEN CAST(:cause AS varchar) IS NULL
+                                           AND CAST(:action AS varchar) IS NULL THEN NULL ELSE now() END
+                     , "QpUser_id" = :uid
+                     , _modified   = now()
+                 WHERE id = :id
+                    OR ("GroupNo" IS NOT NULL
+                        AND "GroupNo" = (SELECT "GroupNo" FROM defect_regist WHERE id = :id))
+                """, p);
+	}
+
 	public void update(int defectId, Integer defectTypeId, String defectTypeEtc,
 					   String defectDate, Integer jobResId, Integer actorId,
 					   String description, String discoveryStage, User user) {

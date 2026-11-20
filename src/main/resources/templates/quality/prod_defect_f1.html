@@ -1428,6 +1428,19 @@
 
                 }
 
+                /* ★ Q-Point — 원인 · 재발방지 대책. 수정 모드와 따로 언제든 저장한다.
+                     (사업계획서 「신규 불량 → 사진 업로드 및 Q-Point 작성 → 재발 방지」) */
+                (function(){
+                    const qe = function(v){ return String(v==null?'':v).replace(/[&<>"]/g, function(c){
+                        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+                    html+='<div class="fieldlab">Q-Point <span style="color:var(--ink-2);font-weight:700">'
+                        + (h.qp_at ? '저장 '+qe(h.qp_at) : '원인 · 재발방지 대책') + '</span></div>'
+                        + '<textarea class="tin" id="qpCause" maxlength="1000" placeholder="발생 원인">'+qe(h.qp_cause)+'</textarea>'
+                        + '<textarea class="tin" id="qpAction" maxlength="1000" placeholder="재발방지 대책" style="margin-top:6px">'+qe(h.qp_action)+'</textarea>'
+                        + '<div style="display:flex;justify-content:flex-end;margin-top:6px">'
+                        + '<button class="opt" id="qpSave" type="button" style="min-height:44px">Q-Point 저장</button></div>';
+                })();
+
                 // 사진 — 보기/수정 모두 표시. 수정 중에는 삭제 버튼과 추가 버튼이 붙는다.
 
                 const total = detFiles.length + detNewPhotos.length;
@@ -1486,6 +1499,21 @@
             function bindDetail(){
 
                 const body=document.getElementById('detBody');
+
+                const qb=document.getElementById('qpSave');
+                if(qb) qb.onclick=function(){
+                    qb.disabled=true; qb.textContent='저장 중…';
+                    post(API+'/qpoint_save', {
+                        defect_id: detId,
+                        qp_cause : (document.getElementById('qpCause').value||'').trim() || null,
+                        qp_action: (document.getElementById('qpAction').value||'').trim() || null
+                    }, function(res){
+                        qb.disabled=false; qb.textContent='Q-Point 저장';
+                        if(!res || res.success===false){ toast(res&&res.message||'저장 실패'); return; }
+                        toast('Q-Point 가 저장되었습니다.');
+                        loadDetail();
+                    });
+                };
 
                 const eb=document.getElementById('detEditBtn');
 
