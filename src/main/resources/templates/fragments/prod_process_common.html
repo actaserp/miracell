@@ -7,6 +7,11 @@
 <!-- ▸ 공통 JS 유틸 -->
 <th:block th:fragment="processCommonCss">
     <style>
+        /* EditTable 행 상태색 (위즈모 itemFormatter 의 row-* 대신, 2026-11-24) */
+        .et tr.row-working td  { background: #e8f5e9; }
+        .et tr.row-finished td { background: #e3f2fd; }
+        .et tr.row-stopped td  { background: #fce4ec; }
+        .et tr.row-locked td   { color: #bbb; }
         /* ════════════════════════════════════════════════════
            반응형 디자인 토큰 (PC / 태블릿·키오스크 / 모바일)
            - 기존 톤앤매너(파란 #1976d2, 상태색)를 변수로 승격
@@ -39,8 +44,6 @@
                 font-size: var(--prod-font-base) !important;
                 min-height: 44px !important;
             }
-            .wj-flexgrid .wj-header { font-size: var(--prod-font-base) !important; }
-            .wj-flexgrid .wj-cell   { font-size: clamp(0.9rem, 1.2vw, 1.2rem) !important; }
 
             .work-table th,
             .work-table td { font-size: var(--prod-font-base) !important; }
@@ -294,8 +297,6 @@
             box-sizing: border-box;
         }
         /* (3) 그리드 본문 글자 — 행이 커진 만큼 함께 키움 */
-        body.touch-mode .wj-flexgrid .wj-header { font-size: 1.1rem !important; }
-        body.touch-mode .wj-flexgrid .wj-cell   { font-size: 1.12rem !important; }
         /* (4) 폼 입력 — 글자 키우고 좌우 여백 + 좌측정렬로 가장자리 쏠림 해소 */
         body.touch-mode .work-table input:not([type=checkbox]):not([type=radio]),
         body.touch-mode .work-table select,
@@ -338,7 +339,6 @@
         }
 
         /* ── (4) 차수 탭: 작업 셀 풀버튼 ── */
-        body.touch-mode #chasu-grid .wj-cell.chasu-action { padding: 5px 6px !important; }
 
         /* ── 차수 배정 툴바 (#tabChasu .button-wrap) 태블릿 디자인 ──
            ul > li 구조: 1=지시량 2=| 3=잔여 4=| 5=작업자 6=수량 7=추가 8=삭제 */
@@ -868,48 +868,28 @@
             /* ── 메인 그리드 초기화 ── */
             initMainGrid() {
                 const _this = this;
-                this.grid = new wijmo.grid.FlexGrid('#proc-main-grid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    isReadOnly: true,
-                    showMarquee: true,
-                    allowResizing: wijmo.grid.AllowResizing.Columns,  // 컬럼 크기 조절 허용(터치 포함)
+                this.grid = new EditTable('#proc-main-grid', {
+                    readOnly: true,
+                      // 컬럼 크기 조절 허용(터치 포함)
                     columns: [
-                        { binding: 'order_num',    header: '작지번호',  width: 160, align: 'center' },
-                        { binding: 'mat_name',     header: '품목',     width: '*',  align: 'left', minWidth: 120 },
-                        { binding: 'mat_code',     header: '품목코드',  width: 110, align: 'center' },
-                        { binding: 'job_state',    header: '상태',     width: 100,  align: 'center' },
-                        { binding: 'order_qty',    header: '지시량',   width: 80,  format: 'n0', align: 'right' },
-                        { binding: 'good_qty',     header: '양품량',   width: 80,  format: 'n0', align: 'right' },
-                        { binding: 'worker_name',  header: '관리자',   width: 90,  align: 'center' },
-                        { binding: 'equ_name',     header: '설비',     width: 100, align: 'center' },
-                        { binding: 'prod_date',    header: '생산일',   width: 100, align: 'center' },
-                        { binding: 'company_name', header: '판매처',   width: 100, align: 'left' },
+                        { key: 'order_num',    header: '작지번호',  width: 160, align: 'center' },
+                        { key: 'mat_name',     header: '품목',     width: '1*',  align: 'left', minWidth: 120 },
+                        { key: 'mat_code',     header: '품목코드',  width: 110, align: 'center' },
+                        { key: 'job_state',    header: '상태',     width: 100,  align: 'center' },
+                        { key: 'order_qty',    header: '지시량',   width: 80,  format: 'n0', align: 'right' },
+                        { key: 'good_qty',     header: '양품량',   width: 80,  format: 'n0', align: 'right' },
+                        { key: 'worker_name',  header: '관리자',   width: 90,  align: 'center' },
+                        { key: 'equ_name',     header: '설비',     width: 100, align: 'center' },
+                        { key: 'prod_date',    header: '생산일',   width: 100, align: 'center' },
+                        { key: 'company_name', header: '판매처',   width: 100, align: 'left' },
                     ],
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
-                    itemFormatter: (panel, row, col, cell) => {
-                        if (panel.cellType === wijmo.grid.CellType.Cell) {
-                            const item = panel.rows[row].dataItem;
-                            if (!item) return;
-                            // 상태별 행 색상 (default 페이지 CSS)
-                            cell.classList.remove('row-working', 'row-finished', 'row-stopped', 'row-locked');
-                            if (item.state === 'working')  cell.classList.add('row-working');
-                            if (item.state === 'finished') cell.classList.add('row-finished');
-                            if (item.state === 'stopped')  cell.classList.add('row-stopped');
-                            if (item._locked)              cell.classList.add('row-locked');
-                        }
-                    }
+                    rowClass: r => [({working: 'row-working', finished: 'row-finished', stopped: 'row-stopped'})[r.state] || '', r._locked ? 'row-locked' : ''].join(' '),   // 상태별 행 색 (위즈모 itemFormatter 대신)
                 });
 
                 this.grid.hostElement.addEventListener('click', (e) => {
                     const ht = _this.grid.hitTest(e);
-                    if (ht.cellType !== wijmo.grid.CellType.Cell) return;
-                    const item = _this.grid.rows[ht.row]?.dataItem;
+                    if (ht.cellType !== 'cell') return;
+                    const item = _this.grid.getPageRows()[ht.row];
                     if (!item) return;
                     console.log('클릭한 행 id:', item.id, '품목:', item.mat_name);
 
@@ -947,19 +927,13 @@
                 // step 게이팅: _locked 플래그 추가 (서버에서 내려줘도 되고 프론트에서도 가능)
                 const data = result.data;
 
-                if (_this.grid.itemsSource) {
-                    const view = _this.grid.itemsSource;
-                    view.sourceCollection.splice(0, view.sourceCollection.length, ...data);
-                    view.refresh();
-                } else {
-                    _this.grid.itemsSource = new wijmo.collections.CollectionView(data);
-                }
+                _this.grid.setData(data);
 
                 // 이전 선택 복구
                 if (prevId) {
                     const idx = data.findIndex(d => d.id === prevId);
                     if (idx >= 0) {
-                        _this.grid.select(idx, 0);
+                        _this.grid.select(_this.grid.getPageRows()[idx]);
                         _this.jobres = data[idx];
                     } else {
                         _this.resetForm();
@@ -1041,7 +1015,7 @@
                     _this.jobres = item;
 
                     // 그리드 선택도 동기화 (탭/버튼 상태 로직이 grid 선택에 의존할 수 있음)
-                    try { _this.grid.select(i, 0); } catch (e) {}
+                    try { _this.grid.select(_this.grid.getPageRows()[i]); } catch (e) {}
 
                     $box.find('.proc-card').removeClass('is-selected');
                     $(this).addClass('is-selected');
@@ -1260,16 +1234,15 @@
 
                         // ★ jobres 복구 (searchMainData에서 유실될 수 있음)
                         if (!_this.jobres) {
-                            const dataSource = _this.grid.itemsSource;
-                            const items = dataSource instanceof wijmo.collections.CollectionView
-                                ? dataSource.sourceCollection : dataSource;
+                            const dataSource = _this.grid.getView();
+                            const items = dataSource;
                             if (Array.isArray(items)) {
                                 const found = items.find(d => String(d.id) === String(childId));
                                 if (found) _this.jobres = found;
                             }
                         }
 
-                        setTimeout(() => _this.grid.select(prevIdx, 0), 100);
+                        setTimeout(() => _this.grid.select(_this.grid.getPageRows()[prevIdx]), 100);
 
                         // ★ 시작 후 차수별 생산 탭으로 자동 이동
                         setTimeout(() => {
@@ -1296,7 +1269,7 @@
                 data.end_time = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
                 // 진행중(미종료) 차수가 있으면 막기
-                const chasuItems = _this.chasuGrid?.collectionView?.items || [];
+                const chasuItems = _this.chasuGrid?.getView() || [];
                 const unfinished = chasuItems.filter(it => it.state !== 'finished');
                 if (unfinished.length > 0) {
                     Alert.alert('완료 불가', '아직 종료되지 않은 차수가 있습니다.');
@@ -1318,7 +1291,7 @@
                         $('#state').val('finished');
                         _this.searchMainData();
                         _this.showBasicInfo(res.data?.jr_pk || data.id);
-                        setTimeout(() => _this.grid.select(prevIdx, 0), 100);
+                        setTimeout(() => _this.grid.select(_this.grid.getPageRows()[prevIdx]), 100);
                     } else {
                         Alert.alert('완료 실패', res?.message || '');
                     }
@@ -1375,7 +1348,7 @@
                 const jr_pk = $('#jr_id').val();
 
                 // 그리드에서 해당 차수 행의 양품/부적합 값 읽기
-                const items = this.chasuGrid?.collectionView?.items || [];
+                const items = this.chasuGrid?.getView() || [];
                 const row = items.find(it => String(it.id) === String(mpId));
                 if (!row) { Alert.alert('', '차수를 찾을 수 없습니다.'); return; }
 
@@ -1466,7 +1439,7 @@
             refreshAfterChasu(jr_pk) {
                 // 양품 합계 / 잔여 재계산
                 const orderQty = parseFloat($('#order_qty').val()) || 0;
-                const items = this.chasuGrid?.collectionView?.items || [];
+                const items = this.chasuGrid?.getView() || [];
                 let assigned = 0;
                 items.forEach(it => {
                     // 종료된 차수는 양품량, 진행/배정 차수는 배정량으로 잔여 계산
@@ -1575,23 +1548,21 @@
                 AjaxUtil.fillSelectOptions($content.find('#pop_StopCause_id'), 'stop_cause', 'choose', false);
 
                 // 가동 이력 그리드
-                const stopGrid = new wijmo.grid.FlexGrid($content.find('#pop_stop_grid')[0], {
-                    autoGenerateColumns: false,
-                    isReadOnly: true,
+                const stopGrid = new EditTable($content.find('#pop_stop_grid')[0], {
+                    readOnly: true,
                     columns: [
-                        { binding: 'WorkOrderNumber', header: '작지번호', width: 140, align: 'center' },
-                        { binding: 'Name', header: '설비', width: 120, align: 'center' },
-                        { binding: 'StopCauseName', header: '비가동 유형', width: 100, align: 'center' },
-                        { binding: 'start_date', header: '시작 시간', width: 140, align: 'center' },
-                        { binding: 'end_date', header: '중지 시간', width: 140, align: 'center' },
-                        { binding: 'Description', header: '비고', width: '*', align: 'left' },
-                    ],
-                    itemsSource: new wijmo.collections.CollectionView([])
+                        { key: 'WorkOrderNumber', header: '작지번호', width: 140, align: 'center' },
+                        { key: 'Name', header: '설비', width: 120, align: 'center' },
+                        { key: 'StopCauseName', header: '비가동 유형', width: 100, align: 'center' },
+                        { key: 'start_date', header: '시작 시간', width: 140, align: 'center' },
+                        { key: 'end_date', header: '중지 시간', width: 140, align: 'center' },
+                        { key: 'Description', header: '비고', width: '1*', align: 'left' },
+                    ]
                 });
 
                 // 가동 이력 로드
                 AjaxUtil.getAsyncData(_this.baseUrl + '/readOrder', { WorkOrderNumber: order_num }, (result) => {
-                    if (result.data) stopGrid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                    if (result.data) stopGrid.setData(result.data);
                 });
 
                 // 중지하기 버튼
@@ -1647,54 +1618,35 @@
             /* ── 차수 그리드 초기화 (공용) ── */
             initChasuGrid() {
                 const _this = this;
-                this.chasuGrid = new wijmo.grid.FlexGrid('#chasu-grid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    isReadOnly: false,   // ★ 편집 허용
+                this.chasuGrid = new EditTable('#chasu-grid', {
+                    readOnly: false,   // ★ 편집 허용
                     columns: [
-                        { binding: 'chasu', header: '차수', width: 50, align: 'center', isReadOnly: true },
-                        { binding: 'worker_name', header: '작업자', width: 90, align: 'center', isReadOnly: true },
-                        { binding: 'state_name', header: '상태', width: 60, align: 'center', isReadOnly: true },
-                        { binding: 'input_qty', header: '배정량', width: 60, format: 'n0', align: 'right', isReadOnly: true },
-                        { binding: 'good_qty', header: '양품량', width: 70, format: 'n0', align: 'right' },     // 편집 가능
-                        { binding: 'defect_qty', header: '부적합', width: 70, format: 'n0', align: 'right' },   // 편집 가능
-                        { binding: 'start_time', header: '시작', width: 110, align: 'center', isReadOnly: true },
-                        { binding: 'end_time', header: '종료', width: 110, align: 'center', isReadOnly: true },
-                        { binding: 'lot_no', header: 'LOT번호', width: 160, align: 'center', isReadOnly: true },
-                        { header: '작업', width: 120, align: 'center', cssClass: 'chasu-action', isReadOnly: true },
+                        { key: 'chasu', header: '차수', width: 50, align: 'center', readOnly: true },
+                        { key: 'worker_name', header: '작업자', width: 90, align: 'center', readOnly: true },
+                        { key: 'state_name', header: '상태', width: 60, align: 'center', readOnly: true },
+                        { key: 'input_qty', header: '배정량', width: 60, format: 'n0', align: 'right', readOnly: true },
+                        { key: 'good_qty', header: '양품량', width: 70, format: 'n0', align: 'right', type: 'number', readOnly: r => r.state === 'finished' },     // 편집 가능 (완료 차수는 수정 막음 — 위즈모 beginningEdit 대신)
+                        { key: 'defect_qty', header: '부적합', width: 70, format: 'n0', align: 'right', type: 'number', readOnly: r => r.state === 'finished' },   // 편집 가능
+                        { key: 'start_time', header: '시작', width: 110, align: 'center', readOnly: true },
+                        { key: 'end_time', header: '종료', width: 110, align: 'center', readOnly: true },
+                        { key: 'lot_no', header: 'LOT번호', width: 160, align: 'center', readOnly: true },
+                        { key: '_act', header: '작업', width: 120, align: 'center', cellClass: 'chasu-action', readOnly: true, sortable: false,
+                          // 위즈모 itemFormatter 로 그리던 시작 · 완료 · 완료취소 버튼 (클릭은 아래 hostElement 처리기)
+                          render: (v, item) => {
+                              const st = item.state;
+                              // ★ 키오스크/태블릿: 버튼이 셀을 꽉 채우는 풀셀 버튼
+                              const touch = document.body.classList.contains('touch-mode')
+                                  || document.body.classList.contains('mobile-mode');
+                              const bs = touch
+                                  ? 'display:block; width:100%; min-height:42px; padding:6px 8px; font-size:1.02rem; font-weight:600;'
+                                  : 'padding:2px 10px; height:20px;';
+                              if (st === 'ready' || st === 'assigned') return `<button class="btn btn-chasu-start" data-id="${item.id}" style="${bs} background:#4caf50; color:#fff; border:none; border-radius:6px;">시작</button>`;
+                              if (st === 'working') return `<button class="btn btn-chasu-finish" data-id="${item.id}" style="${bs} background:#1976d2; color:#fff; border:none; border-radius:6px;">완료</button>`;
+                              if (st === 'finished') return `<button class="btn btn-chasu-cancel" data-id="${item.id}" style="${bs} background:#ff5722; color:#fff; border:none; border-radius:6px;">완료취소</button>`;
+                              return `<span style="color:#999;">-</span>`;
+                          },
+                          format: (v, item) => ''},
                     ],
-                    // 완료된 행은 편집 불가 (working/ready만 수정)
-                    beginningEdit: (s, e) => {
-                        const item = s.rows[e.row].dataItem;
-                        if (item && item.state === 'finished') {
-                            e.cancel = true;   // 완료 차수는 수정 막음
-                        }
-                    },
-                    itemFormatter: (panel, row, col, cell) => {
-                        if (panel.cellType === wijmo.grid.CellType.Cell) {
-                            const item = panel.rows[row].dataItem;
-                            const column = panel.columns[col];
-                            if (!item) return;
-                            if (column.header === '작업') {
-                                const st = item.state;
-                                // ★ 키오스크/태블릿: 버튼이 셀을 꽉 채우는 풀셀 버튼
-                                const touch = document.body.classList.contains('touch-mode')
-                                    || document.body.classList.contains('mobile-mode');
-                                const bs = touch
-                                    ? 'display:block; width:100%; min-height:42px; padding:6px 8px; font-size:1.02rem; font-weight:600;'
-                                    : 'padding:2px 10px; height:20px;';
-                                if (st === 'ready' || st === 'assigned') {
-                                    cell.innerHTML = `<button class="btn btn-chasu-start" data-id="${item.id}" style="${bs} background:#4caf50; color:#fff; border:none; border-radius:6px;">시작</button>`;
-                                } else if (st === 'working') {
-                                    cell.innerHTML = `<button class="btn btn-chasu-finish" data-id="${item.id}" style="${bs} background:#1976d2; color:#fff; border:none; border-radius:6px;">완료</button>`;
-                                } else if (st === 'finished') {
-                                    cell.innerHTML = `<button class="btn btn-chasu-cancel" data-id="${item.id}" style="${bs} background:#ff5722; color:#fff; border:none; border-radius:6px;">완료취소</button>`;
-                                } else {
-                                    cell.innerHTML = `<span style="color:#999;">-</span>`;
-                                }
-                            }
-                        }
-                    }
                 });
 
                 this.chasuGrid.hostElement.addEventListener('click', (e) => {
@@ -1732,7 +1684,7 @@
                 if (!this.chasuGrid) return;
                 const result = AjaxUtil.getSyncData(this.baseUrl + '/chasu_list', { jr_pk });
                 if (result.data) {
-                    this.chasuGrid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                    this.chasuGrid.setData(result.data);
                     this.refreshAfterChasu(jr_pk);
                     // ★ 터치: 행 수에 맞춰 그리드 높이 조정
                     if ($('body').hasClass('touch-mode')) this.fitChasuGridHeight();
@@ -1747,7 +1699,7 @@
                     jr_pk, workcenter_id, type: 'total'
                 });
                 if (result.data) {
-                    this.defectGrid.itemsSource = result.data;
+                    this.defectGrid.setData(result.data);
                 }
             }
 
@@ -1760,20 +1712,21 @@
                 const _this = this;
 
                 // 인라인 편집이 시작되면 태블릿에서는 막고 키패드로 유도
-                grid.beginningEdit.addHandler((s, e) => {
+                grid.opts.onBeginEdit = (_item, _key, s) => {
+                    const e = {row: s.getPageRows().indexOf(_item), col: s.columns.findIndex(c => c.key === _key)};   // 위즈모 beginningEdit 의 e
                     if (!TouchKeypad.isTouch()) return;
                     const col = s.columns[e.col];
-                    if (!col || col.binding !== binding) return;
-                    e.cancel = true;   // 기본 편집 취소
-                });
+                    if (!col || col.key !== binding) return;
+                    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // 기본 편집 취소 (위즈모 e.cancel 대신 칸에서 커서를 뺌)
+                };
 
                 grid.hostElement.addEventListener('click', (ev) => {
                     if (!TouchKeypad.isTouch()) return;
                     const ht = grid.hitTest(ev);
-                    if (ht.cellType !== wijmo.grid.CellType.Cell) return;
+                    if (ht.cellType !== 'cell') return;
                     const col = grid.columns[ht.col];
-                    if (!col || col.binding !== binding) return;
-                    const item = grid.rows[ht.row] && grid.rows[ht.row].dataItem;
+                    if (!col || col.key !== binding) return;
+                    const item = grid.getPageRows()[ht.row];
                     if (!item) return;
                     // 완료된 차수 등 편집 불가 행은 제외
                     if (item.state === 'finished') return;
@@ -1783,7 +1736,7 @@
                         allowDecimal: false,
                         onConfirm: (n) => {
                             item[binding] = n;
-                            if (grid.collectionView) grid.collectionView.refresh();
+                            if (grid.getData()) grid.refresh();
                             grid.invalidate();
                         }
                     });
@@ -1807,7 +1760,7 @@
                 };
                 const result = AjaxUtil.getSyncData(this.baseUrl + '/consumed_list', param);
                 if (result.data) {
-                    this.consumedGrid.itemsSource = result.data;
+                    this.consumedGrid.setData(result.data);
                 }
             }
 
@@ -1818,7 +1771,7 @@
                 const mat_code = $('#txtInputCode')?.val() || '';
                 const result = AjaxUtil.getSyncData(this.baseUrl + '/input_lot_list', { jr_pk, mat_code });
                 if (result.data) {
-                    this.inputLotGrid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                    this.inputLotGrid.setData(result.data);
                 }
             }
 
@@ -2031,7 +1984,7 @@
                 const jr_pk = $('#jr_id').val();
                 const mp_pk = $('#mp_id').val();
                 const prodDate = $('#prod_date').val();
-                const gridData = this.consumedGrid?.collectionView?.sourceCollection || [];
+                const gridData = this.consumedGrid?.getData() || [];
                 if (gridData.length === 0) { Alert.alert('', '투입 품목이 없습니다.'); return; }
 
                 const consumedList = gridData.map(item => ({
@@ -2056,7 +2009,7 @@
             /* ── 차수 수량변경 저장 ── */
             saveChasu() {
                 const _this = this;
-                const items = this.chasuGrid?.collectionView?.items || [];
+                const items = this.chasuGrid?.getView() || [];
                 if (items.length === 0) { Alert.alert('', '차수를 추가해주세요.'); return; }
                 const jr_pk = $('#jr_id').val();
 
@@ -2194,7 +2147,7 @@
             saveDefectList() {
                 const _this = this;
                 const jr_pk = $('#jr_id').val();
-                const items = this.defectGrid?.collectionView?.items || [];
+                const items = this.defectGrid?.getView() || [];
                 if (items.length === 0) { Alert.alert('', '부적합 내역이 없습니다.'); return; }
 
                 const defectList = items.filter(it => it.defect_qty > 0).map(it => ({
@@ -2452,8 +2405,8 @@
                 [this.grid, this.chasuGrid, this.defectGrid, this.consumedGrid, this.inputLotGrid]
                     .forEach(g => {
                         if (!g) return;
-                        g.rows.defaultSize = big ? 40 : 28;
-                        g.columnHeaders.rows.defaultSize = big ? 40 : 30;
+                        g.el.style.setProperty('--et-row-h', (big ? 40 : 28) + 'px');   // 위즈모 rows.defaultSize 대신
+                        g.el.style.setProperty('--et-head-h', (big ? 40 : 30) + 'px');
                         g.invalidate();
                     });
             }
@@ -2465,11 +2418,11 @@
                 if (!this.grid || !this.grid.columns) return;
                 // 좁은 화면에서 남길 핵심 컬럼
                 const keep = ['order_num', 'mat_name', 'job_state', 'order_qty', 'good_qty'];
-                this.grid.columns.forEach(col => {
-                    if (!col.binding) return;   // 액션 컬럼 등은 건드리지 않음
-                    col.visible = simplify ? keep.includes(col.binding) : true;
+                (this.grid._defs || []).forEach(col => {   // EditTable : 칸 정의를 고치고 setColumns 로 다시 그림
+                    if (!col.key) return;   // 액션 컬럼 등은 건드리지 않음
+                    col.visible = simplify ? keep.includes(col.key) : true;
                 });
-                this.grid.invalidate();
+                this.grid.setColumns(this.grid._defs);
             }
 
             /* ── 태블릿/키오스크: 차수 그리드 컬럼 조정 ──
@@ -2478,7 +2431,7 @@
             applyChasuGridColumns(touch) {
                 const g = this.chasuGrid;
                 if (!g || !g.columns) return;
-                const by = b => g.columns.find(c => c.binding === b);
+                const by = b => (g._defs || []).find(c => c.key === b);
                 const ch  = by('chasu');
                 const wn  = by('worker_name');
                 const stn = by('state_name');
@@ -2488,7 +2441,7 @@
                 const stt = by('start_time');
                 const ett = by('end_time');
                 const lot = by('lot_no');
-                const act = g.columns.find(c => c.header === '작업');
+                const act = (g._defs || []).find(c => c.header === '작업');
 
                 if (touch) {
                     // 헤더/셀 글자 안 잘리게 핵심 컬럼 폭 확대
@@ -2500,11 +2453,11 @@
                     if (stt) stt.visible = false;     // 시작 시각 숨김
                     if (ett) ett.visible = false;     // 종료 시각 숨김
                     if (lot) lot.visible = false;     // LOT번호 태블릿 숨김 (바코드 버튼으로 출력)
-                    if (wn)  wn.width  = '*';         // 남는 폭을 작업자가 채움
+                    if (wn)  wn.width  = '1*';         // 남는 폭을 작업자가 채움
                     if (act) act.width = 132;         // 작업(시작/완료) 셀버튼
                     // 손가락 친화 행/헤더 높이
-                    g.rows.defaultSize = 52;
-                    g.columnHeaders.rows.defaultSize = 44;
+                    g.el.style.setProperty('--et-row-h', (52) + 'px');   // 위즈모 rows.defaultSize 대신
+                    g.el.style.setProperty('--et-head-h', (44) + 'px');
                 } else {
                     if (ch)  ch.width  = 50;
                     if (stn) stn.width = 60;
@@ -2516,41 +2469,41 @@
                     if (lot) { lot.visible = true; lot.width = 160; }
                     if (wn)  wn.width  = 90;
                     if (act) act.width = 120;
-                    g.rows.defaultSize = 28;
-                    g.columnHeaders.rows.defaultSize = 30;
+                    g.el.style.setProperty('--et-row-h', (28) + 'px');   // 위즈모 rows.defaultSize 대신
+                    g.el.style.setProperty('--et-head-h', (30) + 'px');
                 }
-                g.invalidate();
+                g.setColumns(g._defs);
                 this.fitChasuGridHeight();
             }
 
             /* ── 범용: 태블릿에서 그리드 컬럼 폭/표시 조정 (투입·부적합·투입로트용) ──
-               cfg = { star:'binding', hide:['binding',...], widths:{binding:px,...} }
+               cfg = { star:'binding', hide:['binding',...], widths:{key:px,...} }
                원본 폭/표시는 최초 1회 스냅샷 → PC 복귀 시 그대로 복원. */
             applyTouchColumns(grid, cfg, touch) {
                 if (!grid || !grid.columns) return;
                 cfg = cfg || {};
-                grid.columns.forEach(col => {
-                    if (!col.binding) return;                 // 액션 등 binding 없는 컬럼 제외
+                (grid._defs || []).forEach(col => {
+                    if (!col.key) return;                 // 액션 등 binding 없는 컬럼 제외
                     if (col.__ow === undefined) { col.__ow = col.width; col.__ov = col.visible; }
                     if (touch) {
-                        if (cfg.hide && cfg.hide.includes(col.binding)) { col.visible = false; return; }
+                        if (cfg.hide && cfg.hide.includes(col.key)) { col.visible = false; return; }
                         col.visible = true;
-                        if (cfg.star === col.binding)                       col.width = '*';
-                        else if (cfg.widths && cfg.widths[col.binding] != null) col.width = cfg.widths[col.binding];
+                        if (cfg.star === col.key)                       col.width = '1*';
+                        else if (cfg.widths && cfg.widths[col.key] != null) col.width = cfg.widths[col.key];
                     } else {
                         col.visible = (col.__ov !== undefined ? col.__ov : true);
                         col.width   = (col.__ow !== undefined ? col.__ow : col.width);
                     }
                 });
-                grid.rows.defaultSize = touch ? 52 : 28;
-                grid.columnHeaders.rows.defaultSize = touch ? 44 : 30;
-                grid.invalidate();
+                grid.el.style.setProperty('--et-row-h', (touch ? 52 : 28) + 'px');   // 위즈모 rows.defaultSize 대신
+                grid.el.style.setProperty('--et-head-h', (touch ? 44 : 30) + 'px');
+                grid.setColumns(grid._defs);
             }
 
             /* ── 차수 LOT 바코드 출력 ── */
             showBarcode() {
                 const _this = this;
-                const select_chasu = _this.chasuGrid?.collectionView?.items || [];
+                const select_chasu = _this.chasuGrid?.getView() || [];
                 const jr_pk = $('#jr_id').val();
 
                 if (!select_chasu.length) {

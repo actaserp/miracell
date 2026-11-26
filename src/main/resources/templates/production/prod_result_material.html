@@ -144,16 +144,12 @@
             $('#prOvTitle').text(title);
             $('#prOv').addClass('on');
             if (!prOvGrid) {
-                prOvGrid = new wijmo.grid.FlexGrid('#prOvGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    isReadOnly: true
+                prOvGrid = new EditTable('#prOvGrid', {
+                    readOnly: true
                 });
             }
-            prOvGrid.columns.clear();
-            columns.forEach(c => prOvGrid.columns.push(new wijmo.grid.Column(c)));
-            prOvGrid.itemsSource = rows || [];
+            prOvGrid.setColumns(columns);
+            prOvGrid.setData(rows || []);
         }
         $(document).on('click', '#prOvX', () => $('#prOv').removeClass('on'));
         $(document).on('click', '#prOv', function (e) {
@@ -161,16 +157,16 @@
         });
 
         const PR_DEFECT_COLS = [
-            {binding: 'defect_date', header: '발생일', width: 100, align: 'center'},
-            {binding: 'proc_name',   header: '공정',   width: 100, align: 'center'},
-            {binding: 'mat_code',    header: '품목코드', width: 120, align: 'center'},
-            {binding: 'mat_name',    header: '품목',   width: 180},
-            {binding: 'defect_type', header: '유형',   width: 140, align: 'center'},
-            {binding: 'defect_qty',  header: '수량',   width: 80, align: 'right', format: 'n2'},
-            {binding: 'unit',        header: '단위',   width: 60, align: 'center'},
-            {binding: 'worker',      header: '작업자', width: 100, align: 'center'},
-            {binding: 'wo',          header: '작지',   width: 130, align: 'center'},
-            {binding: 'description', header: '내용',   width: 220}
+            {key: 'defect_date', header: '발생일', width: 100, align: 'center'},
+            {key: 'proc_name',   header: '공정',   width: 100, align: 'center'},
+            {key: 'mat_code',    header: '품목코드', width: 120, align: 'center'},
+            {key: 'mat_name',    header: '품목',   width: 180},
+            {key: 'defect_type', header: '유형',   width: 140, align: 'center'},
+            {key: 'defect_qty',  header: '수량',   width: 80, align: 'right', format: 'n2'},
+            {key: 'unit',        header: '단위',   width: 60, align: 'center'},
+            {key: 'worker',      header: '작업자', width: 100, align: 'center'},
+            {key: 'wo',          header: '작지',   width: 130, align: 'center'},
+            {key: 'description', header: '내용',   width: 220}
         ];
 
         class ProdResultMaterialPage {
@@ -181,59 +177,27 @@
 
             init() {
                 const _this = this;
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    allowSorting: wijmo.grid.AllowSorting.MultiColumn,
-                    allowMerging: wijmo.grid.AllowMerging.Cells,
-                    showMarquee: true,
-                    isReadOnly: true,
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                            return;
-                        }
-                        if (e.panel.cellType !== wijmo.grid.CellType.Cell) return;
-                        /* ★ 셀 DOM 재활용 때문에 매번 비우고 시작한다 (기간별 화면과 같은 이유) */
-                        e.cell.style.color = '';
-                        e.cell.style.fontWeight = '';
-
-                        const it = s.rows[e.row].dataItem;
-                        if (!it) return;
-                        const col = s.columns[e.col].binding;
-                        if (col === 'defect_percent') {
-                            const v = prNum(it.defect_percent);
-                            if (v > 3) { e.cell.style.color = '#c8483b'; e.cell.style.fontWeight = '800'; }
-                            else if (v > 0) e.cell.style.color = '#c77a00';
-                        }
-                        /* 완제품 행을 굵게 — 합계에 들어가는 것이 어느 행인지 보이게 */
-                        if (it.is_product === 'Y' && col === 'mat_name') e.cell.style.fontWeight = '800';
-                    },
+                this.grid = new EditTable('#theGrid', {
+                    readOnly: true,
                     columns: [
-                        {binding: 'mat_type_name', header: '품목유형', width: 100, align: 'center', allowMerging: true},
-                        {binding: 'mat_grp_name',  header: '품목그룹', width: 140, align: 'center', allowMerging: true},
-                        {binding: 'factory_nm',    header: '공장',   width: 80,  align: 'center'},
-                        {binding: 'mat_code',      header: '품목코드', width: 140, align: 'center'},
-                        {binding: 'mat_name_disp', header: '품목',   width: 220},
-                        {binding: 'unit',          header: '단위',   width: 65,  align: 'center'},
-                        {binding: 'proc_names',    header: '공정',   width: 200},
-                        {binding: 'work_cnt',      header: '작업건수', width: 90, align: 'right', format: 'n0',
-                            aggregate: wijmo.Aggregate.Sum},
-                        {binding: 'good_qty',      header: '산출량', width: 105, align: 'right', format: 'n2',
-                            aggregate: wijmo.Aggregate.Sum},
-                        {binding: 'defect_qty',    header: '부적합', width: 95, align: 'right', format: 'n2',
-                            aggregate: wijmo.Aggregate.Sum},
-                        {binding: 'defect_percent', header: '불량률(%)', width: 95, align: 'right', format: 'n2'},
-                        {binding: 'good_amt',      header: '생산액', width: 120, align: 'right', format: 'n0',
-                            aggregate: wijmo.Aggregate.Sum},
-                        {binding: 'last_date',     header: '최종작업', width: 105, align: 'center'}
+                        {key: 'mat_type_name', header: '품목유형', width: 100, align: 'center', merge: true},
+                        {key: 'mat_grp_name',  header: '품목그룹', width: 140, align: 'center', merge: true},
+                        {key: 'factory_nm',    header: '공장',   width: 80,  align: 'center'},
+                        {key: 'mat_code',      header: '품목코드', width: 140, align: 'center'},
+                        {key: 'mat_name_disp', header: '품목',   width: 220},
+                        {key: 'unit',          header: '단위',   width: 65,  align: 'center'},
+                        {key: 'proc_names',    header: '공정',   width: 200},
+                        {key: 'work_cnt',      header: '작업건수', width: 90, align: 'right', format: 'n0'},
+                        {key: 'good_qty',      header: '산출량', width: 105, align: 'right', format: 'n2'},
+                        {key: 'defect_qty',    header: '부적합', width: 95, align: 'right', format: 'n2'},
+                        {key: 'defect_percent', header: '불량률(%)', width: 95, align: 'right', format: 'n2', cellClass: r => { const v = prNum(r.defect_percent); return v > 3 ? 'et-red et-bold' : (v > 0 ? 'et-orange' : ''); }},
+                        {key: 'good_amt',      header: '생산액', width: 120, align: 'right', format: 'n0'},
+                        {key: 'last_date',     header: '최종작업', width: 105, align: 'center'}
                     ]
                 });
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '제품별생산실적';
+                this.grid.opts.fileName = '제품별생산실적';
 
-                this.grid.addEventListener(this.grid.hostElement, 'dblclick', function () {
+                this.grid.hostElement.addEventListener('dblclick', function () {
                     const it = _this.grid.selectedItems[0];
                     if (it) _this.showDefect(it);
                 });
@@ -254,7 +218,7 @@
                     x.factory_nm    = (prNum(x.factory_id) === 2) ? '2공장' : '1공장';
                     x.mat_name_disp = (x.is_product === 'Y') ? x.mat_name : (x.mat_name + ' (반제품)');
                 });
-                this.grid.itemsSource = rows;
+                this.grid.setData(rows);
                 this.renderSum(rows);
             }
 

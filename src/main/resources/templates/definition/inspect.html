@@ -200,22 +200,22 @@
         document.readyState === 'complete' ? init() : window.onload = init;
 
         var columns = [
-            {binding:'id', header:'id', width:60, visible:false},
-            {binding:'inspect_code', header:'검사코드', width:130, align:'left'},
-            {binding:'inspect_name', header:'검사명', width:'*', align:'left', minWidth:140},
-            {binding:'type_label', header:'유형', width:90, align:'center'},
-            {binding:'target_label', header:'적용대상', width:90, align:'center'},
-            {binding:'item_count', header:'항목수', width:70, align:'right'},
-            {binding:'use_yn', header:'사용', width:60, align:'center'}
+            {key:'id', header:'id', width:60, visible:false},
+            {key:'inspect_code', header:'검사코드', width:130, align:'left'},
+            {key:'inspect_name', header:'검사명', width:'1*', align:'left', minWidth:140},
+            {key:'type_label', header:'유형', width:90, align:'center'},
+            {key:'target_label', header:'적용대상', width:90, align:'center'},
+            {key:'item_count', header:'항목수', width:70, align:'right'},
+            {key:'use_yn', header:'사용', width:60, align:'center'}
         ];
         var columns2 = [
-            {binding:'no', header:'순서', width:60, align:'center', isReadOnly:true},
-            {binding:'item', header:'검사 항목', width:200, align:'left'},
-            {binding:'criteria', header:'합격 기준', width:'*', align:'left', minWidth:180},
-            {binding:'method', header:'검사방법', width:110, align:'center'},
-            {binding:'unit', header:'단위', width:60, align:'center'},
-            {binding:'lower', header:'하한', width:70, align:'right'},
-            {binding:'upper', header:'상한', width:70, align:'right'}
+            {key:'no', header:'순서', width:60, align:'center', readOnly:true},
+            {key:'item', header:'검사 항목', width:200, align:'left'},
+            {key:'criteria', header:'합격 기준', width:'1*', align:'left', minWidth:180},
+            {key:'method', header:'검사방법', width:110, align:'center'},
+            {key:'unit', header:'단위', width:60, align:'center'},
+            {key:'lower', header:'하한', width:70, align:'right'},
+            {key:'upper', header:'상한', width:70, align:'right'}
         ];
 
         function decorate(row) {
@@ -227,30 +227,25 @@
         }
 
         function init() {
-            viewdata = new wijmo.collections.CollectionView([]);
-            theGrid = new wijmo.grid.FlexGrid('#theGrid', {
-                autoGenerateColumns: false,
-                showMarquee: true,
-                isReadOnly: true,
-                columns: columns,
-                itemsSource: viewdata
+            viewdata = [];
+            theGrid = new EditTable('#theGrid', {
+                readOnly: true,
+                columns: columns
             });
+            theGrid.setData(viewdata);
             theGrid.hostElement.addEventListener('dblclick', function () {
                 var sel = theGrid.selectedItems[0];
                 if (!sel) return;
                 loadInspect(sel.inspect_code);
             });
-            if (theGrid.rowHeaders.columns.length) theGrid.rowHeaders.columns.splice(0, 1);
 
-            viewdata2 = new wijmo.collections.CollectionView([]);
-            theGrid2 = new wijmo.grid.FlexGrid('#inspect-item-grid', {
-                autoGenerateColumns: false,
-                isReadOnly: false,
-                allowSorting: false,
-                columns: columns2,
-                itemsSource: viewdata2
+            viewdata2 = [];
+            theGrid2 = new EditTable('#inspect-item-grid', {
+                readOnly: false,
+                sortable: false,
+                columns: columns2
             });
-            if (theGrid2.rowHeaders.columns.length) theGrid2.rowHeaders.columns.splice(0, 1);
+            theGrid2.setData(viewdata2);
 
             bindEvents();
             searchMainData();
@@ -272,7 +267,7 @@
         function searchMainData() {
             var kw = (document.getElementById('txtInspect').value || '').trim();
             var rows = MASTER.filter(function (m) { return !kw || (m.inspect_name.indexOf(kw) >= 0 || m.inspect_code.indexOf(kw) >= 0); });
-            viewdata.sourceCollection = rows.map(decorate);
+            theGrid.setData(rows.map(decorate));
             resetForm();
             setButtonState(false);
         }
@@ -290,7 +285,7 @@
             document.getElementById('description').value = m.description || '';
             document.getElementById('selectedItem').textContent = '선택: ' + m.inspect_name + ' (' + m.inspect_code + ')';
             // 검사 항목 로드
-            viewdata2.sourceCollection = (m.items || []).map(function (it) { return Object.assign({}, it); });
+            theGrid2.setData((m.items || []).map(function (it) { return Object.assign({}, it); }));
             setButtonState(true);
         }
 
@@ -299,7 +294,7 @@
             document.getElementById('inspectForm').reset();
             document.getElementById('id').value = '';
             document.getElementById('selectedItem').textContent = '신규 검사 등록';
-            viewdata2.sourceCollection = [];
+            theGrid2.setData([]);
             setButtonState(true);
             document.getElementById('inspect_name').focus();
         }
@@ -315,7 +310,7 @@
                 apply_target: document.getElementById('apply_target').value,
                 use_yn: document.getElementById('use_yn').value,
                 description: document.getElementById('description').value,
-                items: viewdata2.sourceCollection.map(function (r, i) {
+                items: theGrid2.getData().map(function (r, i) {
                     return {no: i + 1, item: r.item || '', criteria: r.criteria || '', method: r.method || '', unit: r.unit || '', lower: r.lower || '', upper: r.upper || ''};
                 })
             };
@@ -339,37 +334,25 @@
 
         // ── 검사 항목 추가/삭제/이동 ──
         function addItem() {
-            var arr = viewdata2.sourceCollection;
-            arr.push({no: arr.length + 1, item: '', criteria: '', method: '육안', unit: '', lower: '', upper: ''});
-            viewdata2.refresh();
+            var arr = theGrid2.getData();
+            theGrid2.addRow({no: arr.length + 1, item: '', criteria: '', method: '육안', unit: '', lower: '', upper: ''});   // 새 행으로 이동
             renumber();
-            // 새 행 편집 진입
-            viewdata2.moveCurrentToLast();
         }
         function delItem() {
-            var cur = viewdata2.currentItem;
+            var cur = theGrid2.current();
             if (!cur) { alert('삭제할 항목을 선택하세요.'); return; }
-            var arr = viewdata2.sourceCollection;
-            var i = arr.indexOf(cur);
-            if (i >= 0) arr.splice(i, 1);
-            viewdata2.refresh();
+            theGrid2.removeRow(cur);
             renumber();
         }
         function moveItem(dir) {
-            var arr = viewdata2.sourceCollection;
-            var cur = viewdata2.currentItem;
-            var i = arr.indexOf(cur);
-            if (i < 0) return;
-            var j = i + dir;
-            if (j < 0 || j >= arr.length) return;
-            var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
-            viewdata2.refresh();
+            var cur = theGrid2.current();
+            if (!cur) return;
+            theGrid2.moveRow(cur, dir);
             renumber();
-            viewdata2.moveCurrentToPosition(j);
         }
         function renumber() {
-            viewdata2.sourceCollection.forEach(function (r, i) { r.no = i + 1; });
-            viewdata2.refresh();
+            theGrid2.getData().forEach(function (r, i) { r.no = i + 1; });
+            theGrid2.refresh();
         }
         function saveOrder() {
             renumber();
@@ -382,7 +365,7 @@
             document.getElementById('inspectForm').reset();
             document.getElementById('id').value = '';
             document.getElementById('selectedItem').textContent = '';
-            if (viewdata2) viewdata2.sourceCollection = [];
+            if (viewdata2) theGrid2.setData([]);
         }
         function setButtonState(hasSel) {
             document.getElementById('btnSaveInspect').disabled = !hasSel;

@@ -138,16 +138,12 @@
             $('#prOvTitle').text(title);
             $('#prOv').addClass('on');
             if (!prOvGrid) {
-                prOvGrid = new wijmo.grid.FlexGrid('#prOvGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    isReadOnly: true
+                prOvGrid = new EditTable('#prOvGrid', {
+                    readOnly: true
                 });
             }
-            prOvGrid.columns.clear();
-            columns.forEach(c => prOvGrid.columns.push(new wijmo.grid.Column(c)));
-            prOvGrid.itemsSource = rows || [];
+            prOvGrid.setColumns(columns);
+            prOvGrid.setData(rows || []);
         }
         $(document).on('click', '#prOvX', () => $('#prOv').removeClass('on'));
         $(document).on('click', '#prOv', function (e) {
@@ -155,16 +151,16 @@
         });
 
         const PR_DEFECT_COLS = [
-            {binding: 'defect_date', header: '발생일', width: 100, align: 'center'},
-            {binding: 'proc_name',   header: '공정',   width: 100, align: 'center'},
-            {binding: 'mat_code',    header: '품목코드', width: 120, align: 'center'},
-            {binding: 'mat_name',    header: '품목',   width: 180},
-            {binding: 'defect_type', header: '유형',   width: 140, align: 'center'},
-            {binding: 'defect_qty',  header: '수량',   width: 80, align: 'right', format: 'n2'},
-            {binding: 'unit',        header: '단위',   width: 60, align: 'center'},
-            {binding: 'worker',      header: '작업자', width: 100, align: 'center'},
-            {binding: 'wo',          header: '작지',   width: 130, align: 'center'},
-            {binding: 'description', header: '내용',   width: 220}
+            {key: 'defect_date', header: '발생일', width: 100, align: 'center'},
+            {key: 'proc_name',   header: '공정',   width: 100, align: 'center'},
+            {key: 'mat_code',    header: '품목코드', width: 120, align: 'center'},
+            {key: 'mat_name',    header: '품목',   width: 180},
+            {key: 'defect_type', header: '유형',   width: 140, align: 'center'},
+            {key: 'defect_qty',  header: '수량',   width: 80, align: 'right', format: 'n2'},
+            {key: 'unit',        header: '단위',   width: 60, align: 'center'},
+            {key: 'worker',      header: '작업자', width: 100, align: 'center'},
+            {key: 'wo',          header: '작지',   width: 130, align: 'center'},
+            {key: 'description', header: '내용',   width: 220}
         ];
 
         class ProdResultSummaryPage {
@@ -174,51 +170,28 @@
             }
 
             init() {
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    allowSorting: wijmo.grid.AllowSorting.MultiColumn,
-                    allowMerging: wijmo.grid.AllowMerging.Cells,
-                    showMarquee: true,
-                    isReadOnly: true,
+                this.grid = new EditTable('#theGrid', {
+                    readOnly: true,
                     frozenColumns: 6,
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                            return;
-                        }
-                        if (e.panel.cellType !== wijmo.grid.CellType.Cell) return;
-                        /* ★ 셀 DOM 재활용 때문에 매번 비우고 시작한다 */
-                        e.cell.style.color = '';
-
-                        const col = s.columns[e.col].binding;
-                        if (col && col.startsWith('mon_')) {
-                            const it = s.rows[e.row].dataItem;
-                            /* 실적 없는 달은 숫자를 죽여 둔다 — 0 이 늘어서면 있는 숫자가 묻힌다 */
-                            if (!it || prNum(it[col]) === 0) e.cell.style.color = '#c8ccd4';
-                        }
-                    },
                     columns: [
-                        {binding: 'mat_type_name', header: '품목유형', width: 100, align: 'center', allowMerging: true},
-                        {binding: 'mat_grp_name',  header: '품목그룹', width: 150, align: 'center', allowMerging: true},
-                        {binding: 'mat_code',      header: '품목코드', width: 140, align: 'center'},
-                        {binding: 'mat_name',      header: '품목',   width: 200},
-                        {binding: 'unit',          header: '단위',   width: 65, align: 'center'},
-                        {binding: 'year_sum',      header: '연간합계', width: 120, align: 'right', format: 'n2',
-                            aggregate: wijmo.Aggregate.Sum},
+                        {key: 'mat_type_name', header: '품목유형', width: 100, align: 'center', merge: true},
+                        {key: 'mat_grp_name',  header: '품목그룹', width: 150, align: 'center', merge: true},
+                        {key: 'mat_code',      header: '품목코드', width: 140, align: 'center'},
+                        {key: 'mat_name',      header: '품목',   width: 200},
+                        {key: 'unit',          header: '단위',   width: 65, align: 'center'},
+                        {key: 'year_sum',      header: '연간합계', width: 120, align: 'right', format: 'n2'},
                         ...Array.from({length: 12}, (_, i) => ({
-                            binding: 'mon_' + (i + 1),
+                            key: 'mon_' + (i + 1),
                             header: (i + 1) + '월',
                             width: 88,
                             format: 'n2',
                             align: 'right',
-                            allowSorting: false
+                            sortable: false,
+                            cellClass: r => prNum(r['mon_' + (i + 1)]) === 0 ? 'prs-zero' : ''   /* 실적 없는 달은 흐리게 (위즈모 formatItem 대신) */
                         }))
                     ]
                 });
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '생산실적집계표';
+                this.grid.opts.fileName = '생산실적집계표';
             }
 
             searchMainData() {
@@ -244,7 +217,7 @@
                     this.grid.columns[i].format = (div === 'money') ? 'n0' : 'n2';
                 }
 
-                this.grid.itemsSource = rows;
+                this.grid.setData(rows);
                 this.renderSum(rows, div);
             }
 

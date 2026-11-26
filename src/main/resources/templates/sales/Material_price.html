@@ -200,8 +200,8 @@
      this.grid = null;
      this.price_grid = null;
      this.grid_history = null;
-     this.viewCompany = new wijmo.collections.CollectionView();
-     this.viewPrice = new wijmo.collections.CollectionView();
+     this.viewCompany = [];
+     this.viewPrice = [];
      this.init();
     }
 
@@ -209,98 +209,56 @@
      let _this = this;
 
      // 거래처 그리드
-     this.grid = new wijmo.grid.FlexGrid('#companyGrid', {
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      showMarquee: true,
-      isReadOnly: true,
+     this.grid = new EditTable('#companyGrid', {
+      readOnly: true,
       frozenColumns: 2,
-      formatItem: (sender, e) => {
-       if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-        e.cell.style.textAlign = 'center';
-       }
-       if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-        let col = sender.columns[e.col];
-        let item = sender.rows[e.row].dataItem;
-        if (col.binding === 'business_number' && item.business_number) {
-         e.cell.textContent = formatBusinessNumber(item.business_number);
-        }
-       }
-      },
       columns: [
-       {binding: 'comp_code', header: '업체코드', width: 90, align: 'center'},
-       {binding: 'name', header: '업체명', width: 160, align: 'left'},
-       {binding: 'company_type_name', header: '업체구분', width: 90, align: 'center'},
-       {binding: 'business_number', header: '사업자번호', width: 130, align: 'left'},
-       {binding: 'ceo_name', header: '대표자', width: 100, align: 'left'},
-       {binding: 'our_manager', header: '자사담당자', width: 110, align: 'left'},
-       {binding: '', header: '', width: '*'},
-      ],
-      itemsSource: this.viewCompany
+       {key: 'comp_code', header: '업체코드', width: 90, align: 'center'},
+       {key: 'name', header: '업체명', width: 160, align: 'left'},
+       {key: 'company_type_name', header: '업체구분', width: 90, align: 'center'},
+       {key: 'business_number', header: '사업자번호', width: 130, align: 'left', format: v => v ? formatBusinessNumber(v) : ''},
+       {key: 'ceo_name', header: '대표자', width: 100, align: 'left'},
+       {key: 'our_manager', header: '자사담당자', width: 110, align: 'left'},
+      ]
      });
+     this.grid.setData(this.viewCompany);
 
-     new FlexGridContextMenu(this.grid);
-     this.grid.downloadFileName = '거래처 목록';
+     this.grid.opts.fileName = '거래처 목록';
 
      // 거래처 선택 → 단가 목록 조회
      this.grid.selectionChanged.addHandler((s, e) => {
-      let item = s.collectionView ? s.collectionView.currentItem : null;
+      let item = s.getData() ? s.current() : null;
       if (!item || !item.id) return;
       if (_this.companyId === item.id) return;   // 중복 호출 방지
       _this.selectCompany(item);
      });
 
      // 단가 그리드
-     this.price_grid = new wijmo.grid.FlexGrid('#price_grid', {
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      showMarquee: true,
-      isReadOnly: true,
-      formatItem: (sender, e) => {
-       if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-        e.cell.style.textAlign = 'center';
-       }
-       if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-        let col = sender.columns[e.col];
-        let item = sender.rows[e.row].dataItem;
-
-        if (col.binding === 'type') {
-         e.cell.textContent = (item.type === '01') ? '매입' : '매출';
-        }
-        if (col.binding === 'change_date') {
-         let value = sender.getCellData(e.row, e.col, false);
-         if (value) {
-          e.cell.textContent = formatChangeDate(value);
-         }
-        }
-       }
-      },
+     this.price_grid = new EditTable('#price_grid', {
+      readOnly: true,
       columns: [
-       {binding: 'mat_type_name', header: '품목유형', width: 100, align: 'center'},
-       {binding: 'mat_grp_name', header: '품목그룹', width: 100, align: 'center'},
-       {binding: 'mat_code', header: '품목코드', width: 100, align: 'center'},
-       {binding: 'mat_name', header: '품목명', width: 150, align: 'center'},
-       {binding: 'unit_name', header: '단위', width: 80, align: 'center'},
-       {binding: 'type', header: '구분', width: 80, align: 'center'},
-       {binding: 'unit_price', header: '단가', width: 120, align: 'right'},
-       {binding: 'former_unit_price', header: '이전단가', width: 120, align: 'right'},
-       {binding: 'apply_start_date', header: '적용시작일', width: 120, align: 'center'},
-       {binding: 'apply_end_date', header: '적용종료일', width: 120, align: 'center'},
-       {binding: 'changer_name', header: '변경자', width: 100, align: 'center'},
-       {binding: 'change_date', header: '변경일', width: 180, align: 'center'},
-      ],
-      itemsSource: this.viewPrice
+       {key: 'mat_type_name', header: '품목유형', width: 100, align: 'center'},
+       {key: 'mat_grp_name', header: '품목그룹', width: 100, align: 'center'},
+       {key: 'mat_code', header: '품목코드', width: 100, align: 'center'},
+       {key: 'mat_name', header: '품목명', width: 150, align: 'center'},
+       {key: 'unit_name', header: '단위', width: 80, align: 'center'},
+       {key: 'type', header: '구분', width: 80, align: 'center', format: v => v === '01' ? '매입' : '매출'},
+       {key: 'unit_price', header: '단가', width: 120, align: 'right'},
+       {key: 'former_unit_price', header: '이전단가', width: 120, align: 'right'},
+       {key: 'apply_start_date', header: '적용시작일', width: 120, align: 'center'},
+       {key: 'apply_end_date', header: '적용종료일', width: 120, align: 'center'},
+       {key: 'changer_name', header: '변경자', width: 100, align: 'center'},
+       {key: 'change_date', header: '변경일', width: 180, align: 'center', format: v => v ? formatChangeDate(v) : ''},
+      ]
      });
+     this.price_grid.setData(this.viewPrice);
 
-     new FlexGridContextMenu(this.price_grid);
-     this.price_grid.downloadFileName = '품목 단가';
+     this.price_grid.opts.fileName = '품목 단가';
 
      this.price_grid.hostElement.addEventListener('dblclick', (e) => {
       let hitTest = _this.price_grid.hitTest(e);
-      if (hitTest.cellType === wijmo.grid.CellType.Cell) {
-       let selectedItem = _this.price_grid.rows[hitTest.row].dataItem;
+      if (hitTest.cellType === 'cell') {
+       let selectedItem = _this.price_grid.getPageRows()[hitTest.row];
        _this.showPriceDetail(selectedItem.mcu_id);
       }
      });
@@ -317,13 +275,13 @@
      };
      let result = AjaxUtil.getSyncData(this.url + '/read', data);
      if (result != null) {
-      _this.viewCompany.sourceCollection = result.data;
+      _this.grid.setData(result.data);
      }
 
      // 선택 초기화
      _this.companyId = null;
      $('#selectedCompany').text('거래처를 선택해 주세요.');
-     _this.viewPrice.sourceCollection = [];
+     _this.price_grid.setData([]);
      _this.resetPriceForm();
      _this.disablePriceForm(true);
      $('#priceMode').text('');
@@ -363,12 +321,11 @@
        item.sortFlag = item.apply_end_date === '2100-12-31' ? 0 : 1;
       });
 
-      _this.viewPrice.sourceCollection = result.data;
-
-      _this.viewPrice.sortDescriptions.clear();
-      _this.viewPrice.sortDescriptions.push(new wijmo.collections.SortDescription('mat_name', true));
-      _this.viewPrice.sortDescriptions.push(new wijmo.collections.SortDescription('sortFlag', true));
-      _this.viewPrice.sortDescriptions.push(new wijmo.collections.SortDescription('ApplyEndDateObj', false));
+      // 위즈모 SortDescription (품목명 ↑ · 적용 중 먼저 · 종료일 ↓) → 넣기 전에 배열 정렬
+      result.data.sort((a, b) => String(a.mat_name || '').localeCompare(String(b.mat_name || ''))
+       || (a.sortFlag - b.sortFlag) || ((b.ApplyEndDateObj || 0) - (a.ApplyEndDateObj || 0)));
+      _this.viewPrice = result.data;
+      _this.price_grid.setData(result.data);
 
       _this.applyPriceFilter();
       _this.enterNewMode(true);
@@ -396,9 +353,9 @@
     // 적용 중(종료일 2100-12-31) 단가만 보기
     applyPriceFilter() {
      let activeOnly = $('#chkActiveOnly').is(':checked');
-     this.viewPrice.filter = activeOnly
+     this.price_grid.setFilter(activeOnly
       ? (item => item.apply_end_date === '2100-12-31')
-      : null;
+      : null);
     }
 
     // 신규 입력 모드 (keepGroup=true 면 구분·품목그룹 유지 → 연속 등록용)
@@ -518,12 +475,12 @@
     // 단가 히스토리 팝업
     showPriceHistory() {
      let _this = this;
-     let selectedRow = this.price_grid.selection.row;
-     if (selectedRow < 0 || !this.price_grid.rows.length) {
+     let selectedRow = this.price_grid.getPageRows().indexOf(this.price_grid.current());
+     if (selectedRow < 0 || !this.price_grid.getPageRows().length) {
       Alert.alert('', '단가를 선택해 주세요.');
       return;
      }
-     let selectedItem = this.price_grid.rows[selectedRow].dataItem;
+     let selectedItem = this.price_grid.getPageRows()[selectedRow];
 
      let data = {
       'comp_id': selectedItem.Company_id,
@@ -546,40 +503,24 @@
      modalContainer.open({width: 1025, height: 500, $content});
 
      setTimeout(() => {
-      this.grid_history = new wijmo.grid.FlexGrid('#price-history-grid', {
-       selectionMode: wijmo.grid.SelectionMode.Row,
-       headersVisibility: wijmo.grid.HeadersVisibility.Column,
-       autoGenerateColumns: false,
-       showMarquee: true,
-       isReadOnly: true,
-       formatItem: (sender, e) => {
-        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-         e.cell.style.textAlign = 'center';
-        }
-        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-         let col = sender.columns[e.col];
-         let item = sender.rows[e.row].dataItem;
-         if (col.binding === 'type') {
-          e.cell.textContent = (item.type === '01') ? '매입' : '매출';
-         }
-        }
-       },
+      this.grid_history = new EditTable('#price-history-grid', {
+       readOnly: true,
        columns: [
-        {binding: 'mat_type_name', header: '품목유형', width: 100, align: 'center'},
-        {binding: 'mat_grp_name', header: '품목그룹', width: 100, align: 'center'},
-        {binding: 'mat_code', header: '품목코드', width: 100, align: 'center'},
-        {binding: 'mat_name', header: '품목명', width: 150, align: 'center'},
-        {binding: 'unit_name', header: '단위', width: 80, align: 'center'},
-        {binding: 'type', header: '구분', width: 80, align: 'center'},
-        {binding: 'unit_price', header: '단가', width: 120, align: 'right'},
-        {binding: 'former_unit_price', header: '이전단가', width: 120, align: 'right'},
-        {binding: 'apply_start_date', header: '적용시작일', width: 120, align: 'center'},
-        {binding: 'apply_end_date', header: '적용종료일', width: 120, align: 'center'},
-        {binding: 'changer_name', header: '변경자', width: 100, align: 'center'},
-        {binding: 'change_date', header: '변경일', width: '*', align: 'center'},
-       ],
-       itemsSource: data || []
+        {key: 'mat_type_name', header: '품목유형', width: 100, align: 'center'},
+        {key: 'mat_grp_name', header: '품목그룹', width: 100, align: 'center'},
+        {key: 'mat_code', header: '품목코드', width: 100, align: 'center'},
+        {key: 'mat_name', header: '품목명', width: 150, align: 'center'},
+        {key: 'unit_name', header: '단위', width: 80, align: 'center'},
+        {key: 'type', header: '구분', width: 80, align: 'center', format: v => v === '01' ? '매입' : '매출'},
+        {key: 'unit_price', header: '단가', width: 120, align: 'right'},
+        {key: 'former_unit_price', header: '이전단가', width: 120, align: 'right'},
+        {key: 'apply_start_date', header: '적용시작일', width: 120, align: 'center'},
+        {key: 'apply_end_date', header: '적용종료일', width: 120, align: 'center'},
+        {key: 'changer_name', header: '변경자', width: 100, align: 'center'},
+        {key: 'change_date', header: '변경일', width: '1*', align: 'center'},
+       ]
       });
+      this.grid_history.setData(data || []);
      }, 0);
     }
 
@@ -631,7 +572,7 @@
     hasActivePrice() {
      let matId = String($('#Material_id').val() || '');
      let type = $('#type').val();
-     let rows = this.viewPrice.sourceCollection || [];
+     let rows = this.price_grid.getData() || [];
      return rows.some(r =>
       String(r.mat_id != null ? r.mat_id : r.Material_id) === matId
       && r.type === type

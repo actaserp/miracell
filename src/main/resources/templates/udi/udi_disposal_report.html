@@ -183,60 +183,38 @@
         class UdiReportPage {
             constructor() {
                 this.grid = null;
-                this.viewData = new wijmo.collections.CollectionView();
+                this.viewData = [];
                 this.init();
             }
 
             init() {
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    allowSorting: 'MultiColumn',
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    isReadOnly: true,
+                this.grid = new EditTable('#theGrid', {
+                    rowCheck: true,
+                    readOnly: true,
                     columns: [
-                        {binding: 'report_state_name', header: '상태',   width: 80,  align: 'center'},
-                        {binding: 'material_name',     header: '품목명',  width: 150, align: 'left'},
-                        {binding: 'company_name',      header: '거래처명', width: 120, align: 'left'},
-                        {binding: 'supply_date', header: '폐기일', width: 100, align: 'center'},
-                        {binding: 'udi_di_code', header: 'UDI-DI', width: 140, align: 'left'},
-                        {binding: 'std_code', header: '표준코드', width: 160, align: 'left'},
-                        {binding: 'lot_no', header: '로트', width: 100, align: 'center'},
-                        {binding: 'supply_qty', header: '폐기수량', width: 90, align: 'right'},
-                        {binding: 'remark', header: '폐기사유', width: '*', align: 'left'},
+                        {key: 'report_state_name', header: '상태',   width: 80,  align: 'center', cellClass: r => 'et-bold ' + ({r: 'et-green', c: 'et-red'}[r.report_state] || 'et-orange')   /* 확정 초록 · 취소 빨강 · 임시 주황 */},
+                        {key: 'material_name',     header: '품목명',  width: 150, align: 'left'},
+                        {key: 'company_name',      header: '거래처명', width: 120, align: 'left'},
+                        {key: 'supply_date', header: '폐기일', width: 100, align: 'center'},
+                        {key: 'udi_di_code', header: 'UDI-DI', width: 140, align: 'left'},
+                        {key: 'std_code', header: '표준코드', width: 160, align: 'left'},
+                        {key: 'lot_no', header: '로트', width: 100, align: 'center'},
+                        {key: 'supply_qty', header: '폐기수량', width: 90, align: 'right'},
+                        {key: 'remark', header: '폐기사유', width: '1*', align: 'left'},
                     ],
-                    itemsSource: this.viewData,
-                    formatItem: function (s, e) {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                            return;
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            let item = s.rows[e.row].dataItem;
-                            let col = s.columns[e.col];
-                            if (col.binding === 'report_state_name' && item) {
-                                let st = item.report_state;
-                                e.cell.style.fontWeight = 'bold';
-                                if (st === 'r')      e.cell.style.color = '#1a8a4c';
-                                else if (st === 'c') e.cell.style.color = '#cc2f3e';
-                                else                 e.cell.style.color = '#8a6d1a';
-                            }
-                        }
-                    },
                 });
+                this.grid.setData(this.viewData);
 
-                new wijmo.grid.selector.Selector(this.grid);
 
                 let _this = this;
                 this.grid.selectionChanged.addHandler((s, e) => {
-                    let idx = s.selection.row;
-                    if (idx >= 0 && s.rows[idx]) {
-                        _this.fillForm(s.rows[idx].dataItem);
+                    let idx = s.getPageRows().indexOf(s.current());
+                    if (idx >= 0 && s.getPageRows()[idx]) {
+                        _this.fillForm(s.getPageRows()[idx]);
                     }
                 });
 
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = 'UDI_폐기보고';
+                this.grid.opts.fileName = 'UDI_폐기보고';
             }
 
             searchList() {
@@ -249,7 +227,7 @@
                     keyword: data['keyword'] || ''
                 };
                 let result = AjaxUtil.getSyncData(gUrl + '/list', param);
-                this.grid.itemsSource = (result && result.data) ? result.data : [];
+                this.grid.setData((result && result.data) ? result.data : []);
             }
 
             /** 납품건 조회 팝업에서 선택한 확정 납품건을 폐기 폼에 복사 */
@@ -400,15 +378,14 @@
             }
 
             selectedIds() {
-                return this.grid.rows.filter(r => r.isSelected).map(r => r.dataItem.id);
+                return this.grid.getChecked().map(d => ({dataItem: d, _data: d, isSelected: true})).map(r => r.dataItem.id);
             }
 
             del() {
                 let ids = this.selectedIds();
                 if (ids.length === 0) { Alert.alert('', '삭제할 항목을 선택하세요.'); return; }
 
-                let hasConfirmed = this.grid.rows
-                    .filter(r => r.isSelected)
+                let hasConfirmed = this.grid.getChecked().map(d => ({dataItem: d, _data: d, isSelected: true}))
                     .some(r => r.dataItem && r.dataItem.report_state === 'r');
                 if (hasConfirmed) {
                     Alert.alert('삭제 불가', '보고확정된 자료는 삭제할 수 없습니다.\n해당 월을 보고취소한 후 삭제하세요.');

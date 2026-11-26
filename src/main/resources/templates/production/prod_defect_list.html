@@ -1,6 +1,11 @@
 <html layout:decorate="~{layout_page}">
 
 <th:block layout:fragment="content">
+<style>
+    #day_list td.pdl-off { background: #ffeaea; color: #c00000; }   /* 주말 · 공휴일 (위즈모 formatItem 대신) */
+    #day_list tfoot td { white-space: pre-line; height: auto; line-height: 1.5; padding-top: 3px; padding-bottom: 3px; text-align: right; }   /* 합계 줄 3줄 */
+    #day_list tfoot td:first-child { text-align: center; }
+</style>
     <div class="layout-contents">
 
         <div class="page-title-wrap">
@@ -110,45 +115,14 @@
             async init() {
                 let _this = this;
 
-                this.grid = new wijmo.grid.FlexGrid('#day_list', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
+                this.grid = new EditTable('#day_list', {
+                    // 위즈모 합계 줄 3줄(생산수 · 불량수 · 불량율) → EditTable 합계 줄 한 줄에 줄바꿈으로 세 값 (칸 sum 함수)
+                    footerLabel: '생산수\n불량수\n불량율(%)', footerLabelKey: 'defect_type',
                     frozenColumns: 0,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    allowSorting: true,
-                    allowMerging: wijmo.grid.AllowMerging.Cells,
-                    isReadOnly: true,
-                    itemsSource: new wijmo.collections.CollectionView([]),
-                    formatItem: (s, e) => {
-                        e.cell.style.backgroundColor = '';
-                        e.cell.style.color = '';
-                        e.cell.style.borderBottom = '';
-                        e.cell.style.display = '';
-                        e.cell.style.alignItems = '';
-
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (e.panel === s.cells || e.panel === s.columnHeaders) {
-                            const col = s.columns[e.col];
-                            const tag = col && col.tag;
-
-                            if (tag && (tag.isWeekend || tag.isHoliday)) {
-                                e.cell.style.backgroundColor = '#ffeaea'; // 연한 붉은 배경
-                                e.cell.style.color = '#c00000';           // 글자색 붉게
-                            }
-                        }
-                        if (e.panel === s.columnFooters && e.col === 0) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    }
+                    readOnly: true
                 });
 
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '생산 실적 부적합 현황';
-                this.grid.collectionView.collectionChanged.addHandler(() => {
-                    _this.updateFooter();
-                });
+                this.grid.opts.fileName = '생산 실적 부적합 현황';
 
                 // 초기 월에 맞춰 컬럼 구성
                 const monthPicker = document.getElementById('month_picker');
@@ -202,16 +176,16 @@
 
                 const daysInMonth = new Date(y, m, 0).getDate();
 
-                this.grid.columns.clear();
-
+                const cols = [];
                 // 첫 컬럼: 부적합유형
-                this.grid.columns.push(new wijmo.grid.Column({
-                    binding: 'defect_type',
+                cols.push({
+                    key: 'defect_type',
                     header: '부적합유형',
                     width: 150
-                }));
+                });
 
                 const holidaySet = this._holidayCache[String(y)] || new Set();
+                const _this = this;
 
                 for (let d = 1; d <= daysInMonth; d++) {
                     const dateObj = new Date(y, m - 1, d);
@@ -219,66 +193,37 @@
                     const isWeekend = (dow === 0 || dow === 6);
                     const dateKey = toDateKey(y, m, d);
                     const isHoliday = holidaySet.has(dateKey);
+                    const key = `count_${d}`;
 
-                    const col = new wijmo.grid.Column({
-                        binding: `count_${d}`,
+                    cols.push({
+                        key: key,
                         header: `${d}`,
-                        width: '*',
+                        width: '1*',
                         format: 'n0',
                         align: 'right',
-                        allowSorting: false
+                        sortable: false,
+                        // 주말 · 공휴일 열 붉게 (위즈모 formatItem 의 col.tag 대신)
+                        cellClass: (isWeekend || isHoliday) ? 'pdl-off' : '',
+                        /* ★ 검사수 = 그날 생산량. 사업계획서 1.5 의 KPI 산식은
+                           불량률 = 불량수량 / 검사수량 인데, 근거자료(p.15)를 보면
+                           12월 검사수량 4,573 = 생산수량 4,573 이다. 전수 육안검사라
+                           실제 운영에서 둘이 같다. KPI 화면과 분모를 맞춘다. */
+                        sum: rows => {
+                            const out = _this._output || {};
+                            const totalProd = (out[key] != null) ? Number(out[key]) : null;
+                            const defectSum = rows.reduce((a, r) => a + Number(r[key] || 0), 0);
+                            const rate = totalProd > 0 ? (defectSum / totalProd * 100) : null;
+                            const f = v => Number(v).toLocaleString('ko-KR');
+                            return (totalProd != null ? f(totalProd) : '-') + '\n' + (defectSum > 0 ? f(defectSum) : '-') + '\n' + (rate != null ? rate.toFixed(1) : '-');
+                        }
                     });
-
-                    // 메타데이터 태깅(열 전체 스타일링에 사용)
-                    col.tag = {dateKey, isWeekend, isHoliday};
-
-                    this.grid.columns.push(col);
                 }
+                this.grid.setColumns(cols);
             }
 
             updateFooter() {
-                if (!this.grid || !this.grid.collectionView || !this.grid.columnFooters) return;
-
-                // footer row 3개 확보 (없으면 생성)
-                while (this.grid.columnFooters.rows.length < 3) {
-                    this.grid.columnFooters.rows.push(new wijmo.grid.Row());
-                }
-
-                const footerRows = this.grid.columnFooters.rows;
-                const rows = this.grid.collectionView.items || [];
-                const cols = this.grid.columns;
-
-                // 첫 컬럼 라벨
-                this.grid.columnFooters.setCellData(footerRows[0].index, 'defect_type', '생산수');
-                this.grid.columnFooters.setCellData(footerRows[1].index, 'defect_type', '불량수');
-                this.grid.columnFooters.setCellData(footerRows[2].index, 'defect_type', '불량율(%)');
-
-                // 일자 컬럼별 집계
-                cols.forEach(col => {
-                    const binding = col.binding;
-                    if (!binding || !binding.startsWith('count_')) return;
-
-                    // 불량수 합계
-                    let defectSum = 0;
-
-                    /* ★ 검사수 = 그날 생산량. 사업계획서 1.5 의 KPI 산식은
-                       불량률 = 불량수량 / 검사수량 인데, 근거자료(p.15)를 보면
-                       12월 검사수량 4,573 = 생산수량 4,573 이다. 전수 육안검사라
-                       실제 운영에서 둘이 같다. KPI 화면과 분모를 맞춘다. */
-                    const out = this._output || {};
-                    let totalProd = (out[binding] != null) ? Number(out[binding]) : null;
-
-                    rows.forEach(r => {
-                        defectSum += Number(r[binding] || 0);
-                    });
-
-                    const rate = totalProd > 0 ? (defectSum / totalProd * 100) : null;
-
-                    // footer 각 행에 셀 데이터 넣기
-                    this.grid.columnFooters.setCellData(footerRows[0].index, binding, totalProd != null ? totalProd : '-');
-                    this.grid.columnFooters.setCellData(footerRows[1].index, binding, defectSum > 0 ? defectSum : '-');
-                    this.grid.columnFooters.setCellData(footerRows[2].index, binding, rate != null ? rate.toFixed(1) : '-');
-                });
+                // 합계 줄은 EditTable 칸 sum 이 다시 그린다. 생산량(_output)은 자료보다 먼저 받으므로 setData 뒤 새로 그림
+                if (this.grid) this.grid.refresh();
             }
 
             // 월 일수 라벨(1..days)
@@ -391,11 +336,7 @@
 
                     // 그리드에 바인딩
                     //   (이미 itemsSource가 CollectionView라면 sourceCollection만 교체)
-                    if (this.grid.itemsSource && this.grid.itemsSource.sourceCollection) {
-                        this.grid.itemsSource.sourceCollection = rows;
-                    } else {
-                        this.grid.itemsSource = new wijmo.collections.CollectionView(rows);
-                    }
+                    this.grid.setData(rows);
 
                     // 차트 그리기
                     const labels = this.getDayLabels(y, m);
@@ -406,11 +347,7 @@
                     this.updateFooter();
                 } else {
                     // 데이터 없으면 빈 배열 바인딩
-                    if (this.grid.itemsSource && this.grid.itemsSource.sourceCollection) {
-                        this.grid.itemsSource.sourceCollection = [];
-                    } else {
-                        this.grid.itemsSource = new wijmo.collections.CollectionView([]);
-                    }
+                    this.grid.setData([]);
                     // 빈 차트로 초기화
                     this.renderDefectChart(this.getDayLabels(y, m), []);
                     // 푸터

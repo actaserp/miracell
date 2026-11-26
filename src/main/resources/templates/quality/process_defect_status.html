@@ -1,6 +1,9 @@
 <html layout:decorate="~{layout_page}">
 
 <th:block layout:fragment="content">
+<style>
+    .et td.pd-none { color: #c2c9d4; }   /* 불량률 없음 (위즈모 formatItem 대신) */
+</style>
     <div class="layout-contents">
 
         <div class="page-title-wrap">
@@ -66,48 +69,21 @@
             }
 
             init() {
-                this.grid = new wijmo.grid.FlexGrid('#defect_grid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    isReadOnly: true,
-                    allowSorting: true,
-                    itemsSource: new wijmo.collections.CollectionView([]),
+                this.grid = new EditTable('#defect_grid', {
+                    footerLabel: '합계', footerLabelKey: 'proc_name',   // 위즈모 columnFooters + updateFooter 대신 칸 sum
+                    readOnly: true,
                     columns: [
-                        {binding: 'proc_code', header: '공정코드', width: 120, align: 'center'},
-                        {binding: 'proc_name', header: '공정명', width: 200, align: 'left'},
-                        {binding: 'output_qty', header: '생산수량', width: 130, align: 'right', format: 'n0'},
-                        {binding: 'defect_qty', header: '불량수량', width: 130, align: 'right', format: 'n0'},
-                        {binding: 'defect_cnt', header: '불량건수', width: 110, align: 'right', format: 'n0'},
-                        {binding: 'defect_rate', header: '불량률(%)', width: 120, align: 'right'},
-                        {binding: '', header: '', width: '*'}
-                    ],
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            const col = s.columns[e.col];
-                            const item = s.rows[e.row].dataItem;
-                            // 불량률: 값 없으면 '—', 1% 초과면 빨강 강조
-                            if (col.binding === 'defect_rate') {
-                                if (item.defect_rate === null || item.defect_rate === undefined) {
-                                    e.cell.textContent = '—';
-                                    e.cell.style.color = '#c2c9d4';
-                                } else {
-                                    e.cell.textContent = Number(item.defect_rate).toFixed(2);
-                                    e.cell.style.color = (Number(item.defect_rate) > 1.0) ? '#d64545' : '';
-                                    e.cell.style.fontWeight = (Number(item.defect_rate) > 1.0) ? '800' : '';
-                                }
-                            }
-                        }
-                    }
+                        {key: 'proc_code', header: '공정코드', width: 120, align: 'center'},
+                        {key: 'proc_name', header: '공정명', width: 200, align: 'left'},
+                        {key: 'output_qty', header: '생산수량', width: 130, align: 'right', format: 'n0', sum: true},
+                        {key: 'defect_qty', header: '불량수량', width: 130, align: 'right', format: 'n0', sum: true},
+                        {key: 'defect_cnt', header: '불량건수', width: 110, align: 'right', format: 'n0', sum: true},
+                        {key: 'defect_rate', header: '불량률(%)', width: 120, align: 'right', format: v => (v === null || v === undefined || v === '') ? '—' : (isNaN(Number(v)) ? v : Number(v).toFixed(2)), cellClass: r => (r.defect_rate === null || r.defect_rate === undefined) ? 'pd-none' : (Number(r.defect_rate) > 1.0 ? 'et-red et-bold' : ''), sum: rows => { const o = rows.reduce((a, r) => a + (Number(r.output_qty) || 0), 0), q = rows.reduce((a, r) => a + (Number(r.defect_qty) || 0), 0); return o > 0 ? (q / o * 100).toFixed(2) : '—'; }},
+                        ],
                 });
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '제품불량현황';
+                this.grid.opts.fileName = '제품불량현황';
 
                 // 합계 푸터
-                this.grid.columnFooters.rows.push(new wijmo.grid.Row());
-                this.grid.collectionView.collectionChanged.addHandler(() => this.updateFooter());
 
                 this.loadProcessCombo();
 
@@ -143,32 +119,12 @@
                 };
                 const res = AjaxUtil.getSyncData(this.baseUrl + '/list', param);
                 const rows = (res && res.data) ? res.data : [];
-                if (this.grid.itemsSource && this.grid.itemsSource.sourceCollection) {
-                    this.grid.itemsSource.sourceCollection = rows;
-                } else {
-                    this.grid.itemsSource = new wijmo.collections.CollectionView(rows);
-                }
+                this.grid.setData(rows);
                 this.updateFooter();
             }
 
             updateFooter() {
-                if (!this.grid || !this.grid.columnFooters || this.grid.columnFooters.rows.length === 0) return;
-                const rows = this.grid.collectionView ? this.grid.collectionView.items : [];
-                const fr = this.grid.columnFooters.rows[0].index;
-
-                let outSum = 0, defSum = 0, cntSum = 0;
-                rows.forEach(r => {
-                    outSum += Number(r.output_qty) || 0;
-                    defSum += Number(r.defect_qty) || 0;
-                    cntSum += Number(r.defect_cnt) || 0;
-                });
-                const rate = outSum > 0 ? (defSum / outSum * 100) : null;
-
-                this.grid.columnFooters.setCellData(fr, 'proc_name', '합계');
-                this.grid.columnFooters.setCellData(fr, 'output_qty', outSum);
-                this.grid.columnFooters.setCellData(fr, 'defect_qty', defSum);
-                this.grid.columnFooters.setCellData(fr, 'defect_cnt', cntSum);
-                this.grid.columnFooters.setCellData(fr, 'defect_rate', rate != null ? rate.toFixed(2) : '—');
+                // 합계 줄은 EditTable 칸 sum 이 자료를 넣을 때마다 다시 계산한다 (위즈모 columnFooters 대신)
             }
         }
 

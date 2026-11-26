@@ -1,10 +1,5 @@
 <html layout:decorate="~{layout_page}">
 <head>
-    <style>
-        .wj-header {
-            text-align: center !important;
-        }
-    </style>
 </head>
 <th:block layout:fragment="content">
     <div class="layout-contents">
@@ -256,28 +251,28 @@
         var viewdata3;
 
         let columns = [
-            { binding: 'id', header: '번호', width: 80, align: 'center',visible:false },
-            {binding: 'process_type', header: '공정구분', width: 150, align: 'left'},
-            {binding: 'process_code', header: '공정코드', width: 150, align: 'left'},
-            {binding: 'process_name', header: '공정명', width: 200, align: 'left'},
-            {binding: 'factory_name', header: '공장', width: 150, align: 'left'},
-            {binding: 'description', header: '설명', width: 150, align: 'left', visible: false},
-            {binding: '', header: '', width: "*", align: 'left'},
+            { key: 'id', header: '번호', width: 80, align: 'center',visible:false },
+            {key: 'process_type', header: '공정구분', width: 150, align: 'left'},
+            {key: 'process_code', header: '공정코드', width: 150, align: 'left'},
+            {key: 'process_name', header: '공정명', width: 200, align: 'left'},
+            {key: 'factory_name', header: '공장', width: 150, align: 'left'},
+            {key: 'description', header: '설명', width: 150, align: 'left', visible: false},
+            
         ];
 
         let columns2 = [
-            {binding: 'id', header: '번호', width: 80, align: 'right', visible:false},
-            {binding: 'defect_type_id', header: '부적합유형번호', width: 150, align: 'center'},
-            {binding: 'defect_type_code', header: '부적합유형코드', width: 150, align: 'center'},
-            {binding: 'defect_type_name', header: '부적합유형명', width: 200, align: 'center'},
-            {binding: '', header: '', width: "*", align: 'center'},
+            {key: 'id', header: '번호', width: 80, align: 'right', visible:false},
+            {key: 'defect_type_id', header: '부적합유형번호', width: 150, align: 'center'},
+            {key: 'defect_type_code', header: '부적합유형코드', width: 150, align: 'center'},
+            {key: 'defect_type_name', header: '부적합유형명', width: 200, align: 'center'},
+            
         ];
 
         let columns3 = [
-            {binding: 'id', header: '번호', width: 150, align: 'left', visible:false},
-            {binding: 'stop_cause_id', header: '비가동유형번호', width: 150, align: 'center'},
-            {binding: 'stop_cause_name', header: '비가동유형명', width: 200, align: 'center'},
-            {binding: '', header: '', width: "*", align: 'center'},
+            {key: 'id', header: '번호', width: 150, align: 'left', visible:false},
+            {key: 'stop_cause_id', header: '비가동유형번호', width: 150, align: 'center'},
+            {key: 'stop_cause_name', header: '비가동유형명', width: 200, align: 'center'},
+            
         ]
 
         document.readyState === 'complete' ? init() : window.onload = init;
@@ -303,15 +298,13 @@
                 }
             })
 
-            viewdata = new wijmo.collections.CollectionView(data2);
+            viewdata = data2;
 
-            theGrid = new wijmo.grid.FlexGrid('#theGrid', {
-                autoGenerateColumns: false,
-                showMarquee: true,
+            theGrid = new EditTable('#theGrid', {
                 columns: columns,
-                isReadOnly: true,
-                itemsSource: viewdata
+                readOnly: true
             });
+            theGrid.setData(viewdata);
 
             theGrid.hostElement.addEventListener('dblclick', function (e) {
                 let selectedItem = theGrid.selectedItems[0];
@@ -340,8 +333,6 @@
                 showProcStopCause(selectedItem.id);
             });
 
-            theGrid.rowHeaders.columns.splice(0, 1);
-            /*  new FlexGridContextMenu(theGrid);*/
             // 목록을 새로 그릴 때는 선택이 없으므로 빈 표로 시작한다(이전 공정 목록이 남지 않게)
             showProcDefectType(null, true);
             showProcStopCause(null, true);
@@ -435,8 +426,6 @@
                 return;
             }
 
-            theGrid.columns.clear();
-            theGrid.autoGenerateColumns = false;
 
             // columns 배열이 정의되어 있는지 확인
             if (typeof columns === 'undefined' || !Array.isArray(columns)) {
@@ -444,15 +433,10 @@
                 return;
             }
 
-            columns.forEach(columnDef => {
-                var col = new wijmo.grid.Column(columnDef);
-                theGrid.columns.push(col);
-            });
 
-            viewdata = new wijmo.collections.CollectionView(menulogData);
+            viewdata = menulogData;
 
-            theGrid.itemsSource = viewdata;
-            theGrid.refresh();
+            theGrid.setData(viewdata);
         }
 
         // 공정 정보 저장
@@ -551,21 +535,15 @@
             })
 
             // 기존 그리드 초기화
-            if (theGrid2) {
-                theGrid2.dispose();  // 기존 그리드를 제거합니다.
-            }
 
-            viewdata2 = new wijmo.collections.CollectionView(data2);
+            viewdata2 = data2;
 
-            theGrid2 = new wijmo.grid.FlexGrid('#proc_defect_type_grid', {
-                autoGenerateColumns: false,
-                showMarquee: true,
+            if (!theGrid2) theGrid2 = new EditTable('#proc_defect_type_grid', {
                 columns: columns2,
-                isReadOnly: true,
-                itemsSource: viewdata2
+                readOnly: true
             });
+            theGrid2.setData(viewdata2);
 
-            theGrid2.rowHeaders.columns.splice(0, 1);
         }
 
 
@@ -576,10 +554,10 @@
             let already = false;
 
             // 현재 FlexGrid의 데이터 가져오기
-            let items = theGrid2.itemsSource;
+            let items = theGrid2.getView();
 
             // CollectionView인 경우 배열로 변환
-            if (items instanceof wijmo.collections.CollectionView) {
+            if (false /* 위즈모 CollectionView 아님 */) {
                 items = items.items;
             }
 
@@ -609,7 +587,7 @@
             items.push(row);
 
             // FlexGrid 업데이트
-            theGrid2.itemsSource = new wijmo.collections.CollectionView(items);
+            theGrid2.setData(items);
         }
 
 
@@ -619,7 +597,7 @@
             let url = '/api/definition/process';
 
             // Wijmo FlexGrid에서 데이터 가져오기
-            let grid_data = JSON.stringify(theGrid2.collectionView.items);
+            let grid_data = JSON.stringify(theGrid2.getPlain(theGrid2.getView()));
 
             let param = {
                 'proc_pk': $('#id').val(),
@@ -669,21 +647,15 @@
             })
 
             // 기존 그리드 초기화
-            if (theGrid3) {
-                theGrid3.dispose();  // 기존 그리드를 제거합니다.
-            }
 
-            viewdata3 = new wijmo.collections.CollectionView(data2);
+            viewdata3 = data2;
 
-            theGrid3 = new wijmo.grid.FlexGrid('#proc_stop_cause_grid', {
-                autoGenerateColumns: false,
-                showMarquee: true,
+            if (!theGrid3) theGrid3 = new EditTable('#proc_stop_cause_grid', {
                 columns: columns3,
-                isReadOnly: true,
-                itemsSource: viewdata3
+                readOnly: true
             });
+            theGrid3.setData(viewdata3);
 
-            theGrid3.rowHeaders.columns.splice(0, 1);
         }
 
 
@@ -693,10 +665,10 @@
             let already = false;
 
             // 현재 FlexGrid의 데이터 가져오기
-            let items = theGrid3.itemsSource;
+            let items = theGrid3.getView();
 
             // CollectionView인 경우 배열로 변환
-            if (items instanceof wijmo.collections.CollectionView) {
+            if (false /* 위즈모 CollectionView 아님 */) {
                 items = items.items;
             }
 
@@ -725,7 +697,7 @@
             items.push(row);
 
             // FlexGrid 업데이트
-            theGrid3.itemsSource = new wijmo.collections.CollectionView(items);
+            theGrid3.setData(items);
 
             /* theGrid3.getList().forEach(function (row) {
                  if (row.stop_cause_id == stop_cause_pk)
@@ -753,7 +725,7 @@
             let url = '/api/definition/process';
 
             // Wijmo FlexGrid에서 데이터 가져오기
-            let grid_data = JSON.stringify(theGrid3.collectionView.items);
+            let grid_data = JSON.stringify(theGrid3.getPlain(theGrid3.getView()));
 
             let param = {
                 proc_pk: $('#id').val(),
@@ -982,14 +954,11 @@
             });
 
             $('#btnDelDefectType').click(function (e) {
-                let selectedRow = theGrid2.selection.row; // 현재 선택된 행의 인덱스
+                let selectedRow = theGrid2.getPageRows().indexOf(theGrid2.current()); // 현재 선택된 행의 인덱스
 
                 if (selectedRow >= 0) { // 선택된 행이 있는지 확인
-                    // 데이터 소스 가져오기
-                    let viewdata2 = theGrid2.itemsSource;
-
                     // 행 제거
-                    viewdata2.removeAt(selectedRow);
+                    theGrid2.removeRow(theGrid2.current());
 
                     saveDefectType();
                 } else {
@@ -1018,14 +987,11 @@
 
             $('#btnDelStopCause').click(function (e) {
                 // 선택된 행 가져오기
-                let selectedRow = theGrid3.selection.row; // 현재 선택된 행의 인덱스
+                let selectedRow = theGrid3.getPageRows().indexOf(theGrid3.current()); // 현재 선택된 행의 인덱스
 
                 if (selectedRow >= 0) { // 선택된 행이 있는지 확인
-                    // 데이터 소스 가져오기
-                    let viewdata3 = theGrid3.itemsSource;
-
                     // 행 제거
-                    viewdata3.removeAt(selectedRow);
+                    theGrid3.removeRow(theGrid3.current());
 
                     saveStopCause();
                 } else {

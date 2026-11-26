@@ -296,6 +296,14 @@
     .sess .sc-row{flex-wrap:nowrap;white-space:nowrap}
     .sess .sc-row b.sc-c{min-width:64px;display:inline-block}   /* 국가 이름 폭 고정 — 줄마다 CK·유효기간 위치가 맞게 */
     .sess .qty, .sess .badge{flex:0 0 auto;white-space:nowrap}
+    /* ★ 태블릿 폭에서 국가 줄이 길면 수량 숫자 위로 겹쳤다 — 국가 칸은 넘치면 자르고, 수량 칸은 폭을 확보한다 */
+    .sess .sess-ctry{overflow:hidden}
+    .sess .qty{min-width:72px;text-align:right;position:relative;z-index:1;background:inherit}
+    @media (max-width: 1280px){
+      .sess{flex-wrap:wrap;row-gap:8px}
+      .sess .sess-ctry{order:9;flex:1 1 100%;padding:0}
+      .sess .sc-row{flex-wrap:wrap;white-space:normal}
+    }
     .sess .sc-chip{padding:4px 10px;border-radius:8px;background:var(--teal-bg);color:var(--teal-d);font-size:13px;font-weight:800}
     .sess .sc-none{color:var(--ink-2);font-size:12.5px;font-weight:700}
     .sess .sc-exp{margin-left:6px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
@@ -1556,7 +1564,7 @@
         return o.jobKind === 'ckstock';
       });
       var waits = ((queueFilter === 'all' || queueFilter === 'wait') ? PK_WAIT : []).filter(function (l) {
-        return hit(l.udi, l.lot, l.name, l.code);
+        return hit(l.udi, l.name, l.code);   // ★ 사내 로트(INV-261111-…)는 빼고 UDI 로 찾는다
       });
 
       document.getElementById('qcnt').textContent = (orders.length + ckJobs.length + waits.length) + '건';
@@ -1724,6 +1732,7 @@
         phase: r.phase || 'pk', noJob: r.no_job_yn === 'Y',
         jobKind: r.job_kind || 'kit',
         pkQty: num(r.pk_qty), pkCnt: num(r.pk_cnt),
+        allocQty: num(r.alloc_qty),
         countries: r.countries || '', ckExp: r.ck_exp || ''
       };
     }
@@ -1750,7 +1759,9 @@
       }
       box.innerHTML = o.sessions.map(function (se, i) {
         // ②(완제) 전 세션은 아직 GoodQty 가 0 이다 → 담은 PK 로 대신 보여준다
-        var qty = se.units || se.pkQty || 0;
+        // ★ 배분을 정했으면 그 수량(완제품 예정)을 보여준다 — 담은 PK 162 / 배분 135 처럼 다를 수 있다
+        var useAlloc = !se.units && se.allocQty > 0 && se.jobKind !== 'ckstock';
+        var qty = se.units || (useAlloc ? se.allocQty : 0) || se.pkQty || 0;
         var isCkS = (se.jobKind === 'ckstock');
         return '<div class="sess" data-st="' + se.st + '" data-i="' + i + '"><div class="edge"></div>' +
                 /* ★ 현장 요청 — 포장대 대신 국가(차수) · CK 유효기간 */
@@ -1773,8 +1784,10 @@
                 }).join('') : '<span class="sc-none">국가 미지정</span>') +
                 '</div>' +
                 '<div class="qty"><div class="l">' +
-                (isCkS ? 'CK' : (se.st === 'done' ? '완제품' : (se.units ? '완제품' : '담은 PK'))) +
-                '</div><div class="v">' + qty + '</div></div>' +
+                (isCkS ? 'CK' : (se.st === 'done' ? '완제품' : (se.units ? '완제품' : (useAlloc ? '배분' : '담은 PK')))) +
+                '</div><div class="v">' + qty + '</div>' +
+                (useAlloc && se.pkQty && se.pkQty !== se.allocQty
+                        ? '<div class="l" style="margin-top:2px">PK ' + se.pkQty + '</div>' : '') + '</div>' +
                 '<span class="badge ' + se.st + '">' + STLAB[se.st] + '</span></div>';
       }).join('');
     }
@@ -1831,7 +1844,11 @@
         }
       }
       var ex = (curS && curS.ckExtra) || [];
-      return ex.length ? bom.concat(ex) : bom;
+      if (!ex.length) return bom;
+      // ★ 서버가 저장된 자재를 BOM 여부와 상관없이 다 돌려준다 — 이 줄 BOM 에 이미 있는 건 빼고 붙인다
+      var inBom = {};
+      bom.forEach(function (m) { inBom[m.code] = 1; });
+      return bom.concat(ex.filter(function (m) { return !inBom[m.code]; }));
     }
 
     /* ══ v3.6 차수 (완제품 형제 품목) ══════════════════════════════════
@@ -1935,6 +1952,11 @@
 
     /** BOM 밖 자재인가 (qty_per 가 없으므로 배분 수량을 따라가지 않는다) */
     function isCkExtra(code) {
+      // ★ BOM(작지 기본 + 차수별) 에 있는 자재는 저장 목록에 있어도 «추가» 가 아니다
+      var boms = [((curO && curO.ckBom) || [])];
+      if (curS && curS.vBom) Object.keys(curS.vBom).forEach(function (k) { boms.push(curS.vBom[k] || []); });
+      var inBom = boms.some(function (b) { return b.some(function (m) { return m.code === code; }); });
+      if (inBom) return false;
       return ((curS && curS.ckExtra) || []).some(function (x) {
         return x.code === code;
       });
@@ -3063,9 +3085,15 @@
                    목록에서 지워버리면 「BOM 권장치로 초기화」로 되살릴 길이 없어진다. */
                 (extra ? '<button class="brm" data-ckrm="' + key + '">✕</button>' : '');
 
+        /* ★ 혈액저장용기는 M1002 / M1003 중 고른 로트의 품목이 실제로 차감된다.
+             BOM 에 적힌 품목(M1002)이 아니라 선택 로트의 품목명 · 코드 · 가용수량을 보여준다. */
+        var fbLot = (isFB && selLot) ? bagLotOf(selLot) : null;
+        var showName = (fbLot && fbLot.name) ? fbLot.name : m.name;
+        var showCode = (fbLot && fbLot.code) ? fbLot.code : m.code;
+
         var stock, detail = '';
         if (isFB) {
-          stock = m.sterilStock;
+          stock = fbLot ? fbLot.avail : m.sterilStock;
           detail = ' <span style="font-size:11px;color:var(--teal-d);font-weight:800">(멸균창고)</span>';
         } else {
           stock = m.usable;
@@ -3086,9 +3114,9 @@
         return '<div class="mat ' + (used ? 'on' : '') + '"' +
                 (used ? (lack ? ' style="border-color:var(--red)"' : '') : ' style="opacity:.55"') + '>' +
                 '<div class="chk"' + (ro ? '' : ' data-ckchk="' + key + '"') + '>' + (used ? '✓' : '—') + '</div>' +
-                '<div class="mid"><div class="mn">' + esc(m.name) +
+                '<div class="mid"><div class="mn">' + esc(showName) +
                 (isFB ? ' <span style="font-size:11px;color:var(--teal-d);font-weight:800">[멸균]</span>' : '') + '</div>' +
-                '<div class="mc">' + esc(m.code) +
+                '<div class="mc">' + esc(showCode) +
                 (extra ? ' · BOM 외 <b>수동</b>' : ' · 개당 ' + fmtQ(m.qtyPer)) +
                 tag + ' · ' + stockHtml + fbInfo + '</div></div>' + fbBtn + qtyCtrl + '</div>';
       }).join('');
@@ -3105,7 +3133,8 @@
       var html = '';
       if (!done) {
         html += '<div class="part"><div class="id"><span class="pn">📷 UDI 라벨 2회 스캔</span></div>' +
-                (lk ? '' : '<button class="btn primary" id="scanIn" style="min-height:54px">스캔</button>') + '</div>';
+                (lk ? '' : '<button class="btn" id="scanSkip" style="min-height:54px;margin-right:8px">라벨 없이 진행</button>' +
+                        '<button class="btn primary" id="scanIn" style="min-height:54px">스캔</button>') + '</div>';
       } else {
         var ck = curS.scanCkpk, ib = curS.scanInbox;
         html += '<table class="form-tbl"><tr><th>구분</th><th>스캔 로트</th><th>GTIN</th><th>수량</th></tr>' +
@@ -4144,6 +4173,23 @@
         return;
       }
 
+      /* ★ 현장 요청 — 전시용·연구용은 라벨 없이 나간다.
+           라벨 자리에 「라벨 없음」 표시 한 줄만 남기고 ④ 아웃박스로 넘어간다.
+           완제품 로트의 UDI(MakerLotNo)는 비어 있게 된다. */
+      if (e.target.id === 'scanSkip') {
+        uiConfirm('라벨 스캔 없이 진행합니다 (전시용·연구용).\n완제품 로트에 UDI 가 붙지 않습니다. 진행할까요?', function () {
+          apiPost(PACK_API + '/label_scan', {
+            spjangcd: _sp(), mp_id: curS.mpId,
+            labels: JSON.stringify([{kind: 'ckpk', raw: 'NO_LABEL 라벨 없음(전시·연구용)'}])
+          }).then(function (r) {
+            if (r && r.success === false) { flash(r.message || '처리 실패'); return; }
+            flash('라벨 없이 진행 → 아웃박스');
+            reopen();
+          }).catch(function (er) { flash('실패 · ' + ((er && er.message) || '')); });
+        }, '라벨 없이 진행');
+        return;
+      }
+
       // 카톤 바코드 (인쇄용 — DB 에 남기지 않는다)
       var cbtn = e.target.closest ? e.target.closest('#bcCartonFull, #bcCartonPart') : null;
       if (cbtn) {
@@ -4636,7 +4682,7 @@
       })[0];
       if (!m) return;
       if (!curS.ckExtra) curS.ckExtra = [];
-      if (!isCkExtra(code)) curS.ckExtra.push(m);
+      if (!curS.ckExtra.some(function (x) { return x.code === code; })) curS.ckExtra.push(m);
       // ★ 추가 즉시 1 개를 «수동» 으로 박는다 — qty_per 가 없어 자동값이 0 이라
       //   그냥 두면 목록에 흐릿하게만 뜨고 저장도 안 된다(qty 0 은 items 에서 빠진다).
       var key = ckKey(partCountry, code);
@@ -6565,8 +6611,7 @@
         if (e.pointerType === 'mouse') return;          // 마우스는 click 이 정상 동작
         var b = e.target && e.target.closest ? e.target.closest('button') : null;
         if (!b || b.disabled || b.closest(SKIP)) return;
-        tapBtn = b; tx = e.clientX;
-        ty = e.clientY;
+        tapBtn = b; tx = e.clientX; ty = e.clientY;
       }, true);
       window.addEventListener('pointerup', function (e) {
         var b = tapBtn;

@@ -114,7 +114,6 @@
     #chartWeek  { height:230px; }
     #chartTrend { height:200px; }
     #chartWeek .wj-flexchart, #chartTrend .wj-flexchart,
-    .wj-flexchart { min-width:0 !important; }
 
     /* ★ CSS Grid 는 자식이 요구하는 최소 폭을 보장하려 한다.
        min-width:0 을 안 주면 셀 자체가 안 줄어들어 페이지에 가로 스크롤이 생긴다. */
@@ -555,7 +554,7 @@
             label: t.label ?? t.week_start ?? '',
             qty: C.num(t.qty ?? t.Qty)
           }));
-          _this.chartTrend.itemsSource = list;
+          _this.chartTrend.itemsSource = list;   // 위즈모 차트 (표가 아님)
         });
       }
 
@@ -715,7 +714,7 @@
       renderWeekChart(agg) {
         const C = DeliveryWeeklyDashboard;
         const names = ['월', '화', '수', '목', '금', '토', '일'];
-        this.chartWeek.itemsSource = names.map((n, i) => ({
+        this.chartWeek.itemsSource = names.map((n, i) => ({   // 위즈모 차트 (표가 아님)
           label: `${n} ${C.short(C.addDays(this.weekStart, i))}`,
           planQty: agg.dayPlan[i],
           actualQty: agg.dayQty[i]
@@ -829,14 +828,14 @@
 
         const names = ['월', '화', '수', '목', '금', '토', '일'];
         const cols = [
-          { binding: 'srcLabel',     header: '구분',     width: 70,  align: 'center' },
-          { binding: 'CompanyName',  header: '판매처',   width: 170, align: 'left' },
-          { binding: 'product_code', header: '코드',     width: 100, align: 'center' },
-          { binding: 'product_name', header: '품목',     width: 220, align: 'left' },
-          { binding: 'Standard',     header: '규격',     width: 100, align: 'center' },
-          { binding: 'UnitName',     header: '단위',     width: 60,  align: 'center' },
-          { binding: 'DueDate',      header: '납기일',   width: 100, align: 'center' },
-          { binding: 'OrderQty',     header: '수주수량', width: 90,  align: 'right', format: 'n2' }
+          { key: 'srcLabel',     header: '구분',     width: 70,  align: 'center' },
+          { key: 'CompanyName',  header: '판매처',   width: 170, align: 'left' },
+          { key: 'product_code', header: '코드',     width: 100, align: 'center' },
+          { key: 'product_name', header: '품목',     width: 220, align: 'left' },
+          { key: 'Standard',     header: '규격',     width: 100, align: 'center' },
+          { key: 'UnitName',     header: '단위',     width: 60,  align: 'center' },
+          { key: 'DueDate',      header: '납기일',   width: 100, align: 'center' },
+          { key: 'OrderQty',     header: '수주수량', width: 90,  align: 'right', format: 'n2' }
         ];
         /* ★ 특정 일자를 골라 들어왔으면 그 요일 컬럼만 남긴다.
            7 일치를 다 보여주면 「8/10 을 눌렀는데 왜 주 전체가 나오나」가 된다.
@@ -844,22 +843,22 @@
            지금 무엇을 보고 있는지 알 수 없다. */
         if (dayIdx != null) {
           cols.push({
-            binding: 'd' + (dayIdx + 1),
+            key: 'd' + (dayIdx + 1),
             header: `${names[dayIdx]} ${C.short(C.addDays(this.weekStart, dayIdx))} 납품`,
             width: 110, align: 'right', format: 'n2'
           });
         } else {
           for (let i = 0; i < 7; i++) {
             cols.push({
-              binding: 'd' + (i + 1),
+              key: 'd' + (i + 1),
               header: `${names[i]} ${C.short(C.addDays(this.weekStart, i))}`,
               width: 84, align: 'right', format: 'n2'
             });
           }
-          cols.push({ binding: 'WeekQty', header: '주간납품', width: 95, align: 'right', format: 'n2' });
+          cols.push({ key: 'WeekQty', header: '주간납품', width: 95, align: 'right', format: 'n2' });
         }
-        cols.push({ binding: 'RemainQty', header: '미납수량', width: 95, align: 'right', format: 'n2' });
-        cols.push({ binding: 'Description', header: '비고', width: '*' });
+        cols.push({ key: 'RemainQty', header: '미납수량', width: 95, align: 'right', format: 'n2', cellClass: r => C.num(r.RemainQty) > 0 ? 'et-red et-bold' : ''});
+        cols.push({ key: 'Description', header: '비고', width: '1*' });
 
         const rows = src.map(r => {
           const week = ['d1','d2','d3','d4','d5','d6','d7'].reduce((a, k) => a + C.num(r[k]), 0);
@@ -871,34 +870,16 @@
           });
         });
 
-        const grid = new wijmo.grid.FlexGrid($content.find('#detailGrid')[0], {
-          selectionMode: wijmo.grid.SelectionMode.Row,
-          headersVisibility: wijmo.grid.HeadersVisibility.Column,
-          autoGenerateColumns: false,
-          isReadOnly: true,
-          columns: cols,
-          itemsSource: rows
+        const grid = new EditTable($content.find('#detailGrid')[0], {
+          readOnly: true,
+          columns: cols
         });
-        new FlexGridContextMenu(grid);
-        grid.downloadFileName = '주간납품상세';
+        grid.setData(rows);
+        grid.opts.fileName = '주간납품상세';
 
-        grid.formatItem.addHandler((s, e) => {
-          if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-            e.cell.style.textAlign = 'center';
-          }
-          if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-            const item = s.rows[e.row]?.dataItem;
-            if (item && s.columns[e.col].binding === 'RemainQty' && C.num(item.RemainQty) > 0) {
-              e.cell.style.color = '#c0392b';
-              e.cell.style.fontWeight = 'bold';
-            }
-          }
-        });
 
         $content.on('click', '#btnDetailExcel', function () {
-          wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(
-                  grid, { includeColumnHeaders: true }, `주간납품상세_${C.fmt(new Date())}.xlsx`
-          );
+          grid.exportXlsx(`주간납품상세_${C.fmt(new Date())}`);
         });
         $content.on('click', '#modal-close-button', () => modal.close());
       }

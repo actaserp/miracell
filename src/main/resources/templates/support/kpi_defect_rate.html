@@ -1,6 +1,7 @@
 <html layout:decorate="~{layout_page}">
 <head>
   <style>
+    .et tr.kpi-total td { background: #F4F6FA; font-weight: bold; }   /* 합계 행 (위즈모 formatItem 대신) */
       .srch-box select { min-width: 130px; }
 
       .dash { display:flex; flex-direction:column; gap:14px; }
@@ -328,8 +329,8 @@
      this.chartTrend = null;
      this.chartProc = null;
      this.chartPareto = null;
-     this.viewData = new wijmo.collections.CollectionView();
-     this.typeView = new wijmo.collections.CollectionView();
+     this.viewData = [];
+     this.typeView = [];
      this.data = { lines: [], details: [] };
      this.init();
     }
@@ -394,50 +395,23 @@
     initGrids() {
      const _this = this;
 
-     this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      showMarquee: true,
-      isReadOnly: true,
-      itemsSource: this.viewData,
+     this.grid = new EditTable('#theGrid', {
+         rowClass: r => r.isTotal ? 'kpi-total' : '',   // 위즈모 formatItem : 합계 행 바탕 · 굵게
+      readOnly: true,
       columns: [
-       { binding: 'MonthLabel',   header: '월',       width: 70,  align: 'center' },
-       { binding: 'ProcessName',  header: '공정',     width: 110, align: 'center' },
-       { binding: 'ProductName',  header: '제품',     width: '*', align: 'left' },
-       { binding: 'InspectQty',   header: '검사수량', width: 100, align: 'right', format: 'n0' },
-       { binding: 'DefectQty',    header: '불량수량', width: 100, align: 'right', format: 'n0' },
-       { binding: 'DefectRate',   header: '불량률(%)', width: 100, align: 'right', format: 'n2' },
-       { binding: 'TargetGap',    header: '목표차(%p)', width: 100, align: 'right', format: 'n2' },
-       { binding: 'Judge',        header: '판정',     width: 80,  align: 'center' }
+       { key: 'MonthLabel',   header: '월',       width: 70,  align: 'center' },
+       { key: 'ProcessName',  header: '공정',     width: 110, align: 'center' },
+       { key: 'ProductName',  header: '제품',     width: '1*', align: 'left' },
+       { key: 'InspectQty',   header: '검사수량', width: 100, align: 'right', format: 'n0' },
+       { key: 'DefectQty',    header: '불량수량', width: 100, align: 'right', format: 'n0' },
+       { key: 'DefectRate',   header: '불량률(%)', width: 100, align: 'right', format: 'n2', cellClass: r => 'et-bold ' + (DefectRateKpiPage.num(r.DefectRate) > _this.target ? 'et-red' : 'et-green')},
+       { key: 'TargetGap',    header: '목표차(%p)', width: 100, align: 'right', format: 'n2', cellClass: r => DefectRateKpiPage.num(r.TargetGap) > 0 ? 'et-red' : 'et-green'},
+       { key: 'Judge',        header: '판정',     width: 80,  align: 'center', cellClass: r => 'et-bold ' + (DefectRateKpiPage.num(r.DefectRate) > _this.target ? 'et-red' : 'et-green')}
       ]
      });
-     new FlexGridContextMenu(this.grid);
-     this.grid.downloadFileName = 'KPI_공정불량률';
+     this.grid.setData(this.viewData);
+     this.grid.opts.fileName = 'KPI_공정불량률';
 
-     this.grid.formatItem.addHandler(function (s, e) {
-      if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-       e.cell.style.textAlign = 'center';
-       return;
-      }
-      if (e.panel.cellType !== wijmo.grid.CellType.Cell) return;
-      const item = s.rows[e.row]?.dataItem;
-      if (!item) return;
-      const b = s.columns[e.col].binding;
-
-      if (item.isTotal) {
-       e.cell.style.background = '#F4F6FA';
-       e.cell.style.fontWeight = 'bold';
-      }
-      if (b === 'DefectRate' || b === 'Judge') {
-       const over = DefectRateKpiPage.num(item.DefectRate) > _this.target;
-       e.cell.style.fontWeight = 'bold';
-       e.cell.style.color = over ? '#c0392b' : '#2e9e5b';
-      }
-      if (b === 'TargetGap') {
-       e.cell.style.color = DefectRateKpiPage.num(item.TargetGap) > 0 ? '#c0392b' : '#2e9e5b';
-      }
-     });
 
      this.grid.hostElement.addEventListener('dblclick', function () {
       const items = _this.grid.selectedItems;
@@ -445,21 +419,18 @@
       _this.showDrill(items[0]);
      });
 
-     this.typeGrid = new wijmo.grid.FlexGrid('#typeGrid', {
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      isReadOnly: true,
-      itemsSource: this.typeView,
+     this.typeGrid = new EditTable('#typeGrid', {
+      readOnly: true,
       columns: [
-       { binding: 'DefectType',  header: '불량유형', width: '*', align: 'left' },
-       { binding: 'ProcessName', header: '주 발생공정', width: 100, align: 'center' },
-       { binding: 'DefectQty',   header: '수량', width: 80, align: 'right', format: 'n0' },
-       { binding: 'Share',       header: '비중(%)', width: 85, align: 'right', format: 'n1' },
-       { binding: 'Cumulative',  header: '누적(%)', width: 85, align: 'right', format: 'n1' }
+       { key: 'DefectType',  header: '불량유형', width: '1*', align: 'left' },
+       { key: 'ProcessName', header: '주 발생공정', width: 100, align: 'center' },
+       { key: 'DefectQty',   header: '수량', width: 80, align: 'right', format: 'n0' },
+       { key: 'Share',       header: '비중(%)', width: 85, align: 'right', format: 'n1' },
+       { key: 'Cumulative',  header: '누적(%)', width: 85, align: 'right', format: 'n1' }
       ]
      });
-     new FlexGridContextMenu(this.typeGrid);
-     this.typeGrid.downloadFileName = '불량유형집계';
+     this.typeGrid.setData(this.typeView);
+     this.typeGrid.opts.fileName = '불량유형집계';
     }
 
     initCharts() {
@@ -636,7 +607,7 @@
     renderTrend(lines) {
      const C = DefectRateKpiPage;
      const months = [...new Set(lines.map(r => r.Month))].sort();
-     this.chartTrend.itemsSource = months.map(m => {
+     this.chartTrend.itemsSource = months.map(m => {   // 위즈모 차트 (표가 아님)
       const f = lines.filter(r => r.Month === m);
       return {
        label: C.monthLabel(m),
@@ -651,7 +622,7 @@
       const f = lines.filter(r => r.ProcessCode === p.code);
       return { label: p.name, value: f.reduce((a, r) => a + r.DefectQty, 0) };
      }).filter(x => x.value > 0);
-     this.chartProc.itemsSource = src;
+     this.chartProc.itemsSource = src;   // 위즈모 차트 (표가 아님)
     }
 
     renderTypes() {
@@ -679,10 +650,10 @@
       return { DefectType: type, ProcessName: mainProc, DefectQty: v.qty, Share: share, Cumulative: Math.min(100, cum) };
      });
 
-     this.typeView.sourceCollection = rows;
+     this.typeGrid.setData(rows);
      $('#typeGridWrap').toggleClass('is-empty', rows.length === 0);
 
-     this.chartPareto.itemsSource = rows.slice(0, 8).map(r => ({
+     this.chartPareto.itemsSource = rows.slice(0, 8).map(r => ({   // 위즈모 차트 (표가 아님)
       label: r.DefectType, qty: r.DefectQty, cum: r.Cumulative
      }));
     }
@@ -709,7 +680,7 @@
       }]);
      }
 
-     this.viewData.sourceCollection = rows;
+     this.grid.setData(rows);
      $('#mainGridWrap').toggleClass('is-empty', rows.length === 0);
     }
 
@@ -725,37 +696,31 @@
       && (d.ProductName || '') === (row.ProductName || '')
      );
 
-     const grid = new wijmo.grid.FlexGrid($content.find('#drillGrid')[0], {
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      isReadOnly: true,
+     const grid = new EditTable($content.find('#drillGrid')[0], {
+      readOnly: true,
       columns: [
-       { binding: 'defect_date', header: '발생일',   width: 100, align: 'center' },
-       { binding: 'LotNo',       header: '로트번호', width: 150, align: 'center' },
-       { binding: 'ProcessName', header: '공정',     width: 90,  align: 'center' },
-       { binding: 'ProductName', header: '제품',     width: '*', align: 'left' },
-       { binding: 'DefectType',  header: '불량유형', width: 160, align: 'left' },
-       { binding: 'DefectQty',   header: '불량수량', width: 90,  align: 'right', format: 'n0' },
-       { binding: 'Worker',      header: '작업자',   width: 90,  align: 'center' },
-       { binding: 'Description', header: '비고', width: 200 }
-      ],
-      itemsSource: src
+       { key: 'defect_date', header: '발생일',   width: 100, align: 'center' },
+       { key: 'LotNo',       header: '로트번호', width: 150, align: 'center' },
+       { key: 'ProcessName', header: '공정',     width: 90,  align: 'center' },
+       { key: 'ProductName', header: '제품',     width: '1*', align: 'left' },
+       { key: 'DefectType',  header: '불량유형', width: 160, align: 'left' },
+       { key: 'DefectQty',   header: '불량수량', width: 90,  align: 'right', format: 'n0' },
+       { key: 'Worker',      header: '작업자',   width: 90,  align: 'center' },
+       { key: 'Description', header: '비고', width: 200 }
+      ]
      });
-     new FlexGridContextMenu(grid);
-     grid.downloadFileName = '불량상세';
+     grid.setData(src);
+     grid.opts.fileName = '불량상세';
 
      $content.on('click', '#modal-close-button', () => modal.close());
     }
 
     exportExcel() {
-     if (!this.viewData.items || !this.viewData.items.length) {
+     if (!this.grid.getView() || !this.grid.getView().length) {
       Alert.alert('', '다운로드할 데이터가 없습니다.');
       return;
      }
-     wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(
-      this.grid, { includeColumnHeaders: true },
-      `KPI_공정불량률_${$('#srchStartMonth').val()}_${$('#srchEndMonth').val()}.xlsx`
-     );
+     this.grid.exportXlsx(`KPI_공정불량률_${$('#srchStartMonth').val()}_${$('#srchEndMonth').val()}`);
     }
    }
 

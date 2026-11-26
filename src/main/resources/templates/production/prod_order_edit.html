@@ -360,139 +360,85 @@
                     dicWorkCenter[item.value] = item.text;
                 });
 
-                let workshiftMap = new wijmo.grid.DataMap(this.workshifOptions, 'value', 'text');
-                let workcenterMap = new wijmo.grid.DataMap(this.workcenterOptions, 'value', 'text');
+                let workshiftMap = (this.workshifOptions || []).map(o => ({v: o.value, n: o.text}));   // 위즈모 DataMap → EditTable 선택지
+                let workcenterMap = (this.workcenterOptions || []).map(o => ({v: o.value, n: o.text}));   // 위즈모 DataMap → EditTable 선택지
 
 
                 // Wijmo FlexGrid 설정
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    showMarquee: true,
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            let col = s.columns[e.col];
-                            if (col.binding === 'prod_date') {
-                                const item = s.rows[e.row].dataItem;
-
-                                // 기존 내용 제거
-                                e.cell.innerHTML = '';
-
-                                // input 생성
-                                let input = document.createElement('input');
-                                input.type = 'date';
-                                input.style.width = '85%';
-                                input.style.minWidth = '130px';
-                                input.style.height = '100%';
-                                input.style.border = 'none';
-                                input.style.padding = '0 16px 0 0';
-                                input.style.font = 'inherit';
-                                input.style.zIndex = '0';
-
-                                input.value = item.prod_date ? item.prod_date.substring(0, 10) : '';
-
-                                // 값 변경 시 dataItem에 반영
-                                input.addEventListener('change', function () {
-                                    item.prod_date = input.value;
-                                });
-
-                                e.cell.appendChild(input);
-                            }
-                        }
-                        if (
-                            e.panel.cellType === wijmo.grid.CellType.ColumnHeader &&
-                            (
-                                s.columns[e.col].binding === 'AdditionalQty' ||
-                                s.columns[e.col].binding === 'workcenter_id' ||
-                                s.columns[e.col].binding === 'prod_date' ||
-                                s.columns[e.col].binding === 'workshift'
-                            )
-                        ) {
-                            e.cell.style.color = '#5567ff'; // 글자 색깔 변경
-                        }
-                    },
+                this.grid = new EditTable('#theGrid', {
                     columns: [
-                        {binding: 'id', header: '수주pk', width: 120, visible: false, isReadOnly: true},
-                        {binding: 'JumunNumber', header: '주문번호', width: 130, align: 'center', isReadOnly: true},
-                        {binding: 'JumunDate', header: '수주일', width: 100, align: 'center', isReadOnly: true},
-                        {binding: 'DueDate', header: '납기일', width: 100, align: 'center', isReadOnly: true},
-                        {binding: 'CompanyName', header: '판매처', width: 120, align: 'left', isReadOnly: true},
-                        {binding: 'fac_name', header: '공장', width: 80, align: 'center', isReadOnly: true},
-                        {binding: 'mat_name', header: '제품명', width: 300, align: 'left', isReadOnly: true},
-                        {binding: 'unit_name', header: '단위', width: 60, align: 'center', isReadOnly: true},
-                        {binding: 'Standard', header: '규격', width: 60, align: 'center', isReadOnly: true},
-                        {binding: 'SujuQty', header: '수주량', width: 80, align: 'right', isReadOnly: true},
+                        {key: 'id', header: '수주pk', width: 120, visible: false, readOnly: true},
+                        {key: 'JumunNumber', header: '주문번호', width: 130, align: 'center', readOnly: true},
+                        {key: 'JumunDate', header: '수주일', width: 100, align: 'center', readOnly: true},
+                        {key: 'DueDate', header: '납기일', width: 100, align: 'center', readOnly: true},
+                        {key: 'CompanyName', header: '판매처', width: 120, align: 'left', readOnly: true},
+                        {key: 'fac_name', header: '공장', width: 80, align: 'center', readOnly: true},
+                        {key: 'mat_name', header: '제품명', width: 300, align: 'left', readOnly: true},
+                        {key: 'unit_name', header: '단위', width: 60, align: 'center', readOnly: true},
+                        {key: 'Standard', header: '규격', width: 60, align: 'center', readOnly: true},
+                        {key: 'SujuQty', header: '수주량', width: 80, align: 'right', readOnly: true},
                         {
-                            binding: 'ordered_qty',
+                            key: 'ordered_qty',
                             header: '기 지시량',
                             width: 80,
                             align: 'right',
-                            isReadOnly: true
+                            readOnly: true
                         },
                         {
-                            binding: 'remain_qty',
+                            key: 'remain_qty',
                             header: '잔여량',
                             width: 60,
                             align: 'right',
-                            isReadOnly: true
+                            readOnly: true,
+                            cellClass: r => r.remain_qty > 0 ? 'et-hl' : ''   // 잔여량이 0보다 크면 노란색 (위즈모 itemFormatter 대신)
                         },
-                        {binding: 'AdditionalQty', header: '지시량', width: 60, align: 'right', isReadOnly: false}, // 수정 가능
+                        {key: 'AdditionalQty', header: '지시량', width: 60, align: 'right', readOnly: false}, // 수정 가능
                         {
-                            binding: 'workcenter_id', header: '워크센터', width: 100, align: 'center',
-                            dataMap: workcenterMap, isReadOnly: false, visible: false // 수정 가능
+                            key: 'workcenter_id', header: '워크센터', width: 100, align: 'center',
+                            type: 'select', options: workcenterMap, readOnly: false, visible: false // 수정 가능
                         },
                         {
-                            binding: 'prod_date',
+                            key: 'prod_date',
                             header: '생산일',
                             width: 130,
-                            isReadOnly: true
+                            type: 'date', readOnly: false   // 위즈모 formatItem 으로 그리던 날짜 입력칸 → 날짜 칸
                         },
                         {
-                            binding: 'workshift', header: '근무조', width: 80, align: 'center',
-                            dataMap: workshiftMap, isReadOnly: false // 수정 가능
+                            key: 'workshift', header: '근무조', width: 80, align: 'center',
+                            type: 'select', options: workshiftMap, readOnly: false // 수정 가능
                         },
                         {
-                            binding: 'order_action',
+                            key: 'order_action',
                             header: '지시',
                             width: 80,
                             align: 'center',
                             // cellTemplate: ctx => userinfo.can_write() ? `<button class="btn-default" style="width: 100%;height: 25px;">지시</button>` : '권한없음',
-                            isReadOnly: true
+                            readOnly: true,
+                            // 위즈모 formatItem 으로 그리던 '지시' 버튼
+                            type: 'button', buttonText: () => userinfo.can_write() ? '지시' : null, noButtonText: '',
+                            onClick: (row) => {
+                                _this.selectedIndex = _this.grid.getPageRows().indexOf(row);
+                                handleOrderClick(_this.selectedIndex, row);
+                            }
                         },
-                        {binding: 'mat_type_name', header: '제품구분', width: 80, align: 'center', isReadOnly: true},
-                        {binding: 'MaterialGroupName', header: '제품그룹', width: 90, align: 'left', isReadOnly: true},
-                        {binding: 'mat_code', header: '제품코드', width: 80, align: 'center', isReadOnly: true},
-                        {binding: 'mat_pk', header: '제품pk', width: 80, visible: false, isReadOnly: true},
-                        {binding: 'routing_nm', header: '라우팅', width: 100, align: 'left', isReadOnly: true},
-                        {binding: 'description', header: '비고', width: 100, align: 'left', isReadOnly: true},
-                        {binding: 'memo', header: '메모', width: 100, align: 'left', isReadOnly: true},
+                        {key: 'mat_type_name', header: '제품구분', width: 80, align: 'center', readOnly: true},
+                        {key: 'MaterialGroupName', header: '제품그룹', width: 90, align: 'left', readOnly: true},
+                        {key: 'mat_code', header: '제품코드', width: 80, align: 'center', readOnly: true},
+                        {key: 'mat_pk', header: '제품pk', width: 80, visible: false, readOnly: true},
+                        {key: 'routing_nm', header: '라우팅', width: 100, align: 'left', readOnly: true},
+                        {key: 'description', header: '비고', width: 100, align: 'left', readOnly: true},
+                        {key: 'memo', header: '메모', width: 100, align: 'left', readOnly: true},
 
                     ],
-                    itemFormatter: function (panel, row, col, cell) {
-                        if (panel.cellType === wijmo.grid.CellType.Cell) { // 일반 셀 확인
-                            let column = panel.columns[col];
-                            let item = panel.rows[row].dataItem;
-                            cell.style.backgroundColor = '';
-
-                            if (column.binding === 'remain_qty' && item.remain_qty > 0) {
-                                cell.style.backgroundColor = '#ffd800'; // 잔여량이 0보다 크면 배경색 노란색
-                            }
-                        }
-                    },
 
                 });
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '작업 지시 목록';
+                this.grid.opts.fileName = '작업 지시 목록';
 
                 // FlexGrid 이벤트 설정
                 this.grid.hostElement.addEventListener('click', function (e) {
                     let ht = _this.grid.hitTest(e);
-                    if (ht.cellType === wijmo.grid.CellType.Cell) {
-                        let item = _this.grid.rows[ht.row]?.dataItem;
+                    if (ht.cellType === 'cell') {
+                        let item = _this.grid.getPageRows()[ht.row];
                         if (!item) return;
 
                         _this.loadJobResList(item);
@@ -502,27 +448,6 @@
                 });
 
 
-                _this.grid.formatItem.addHandler(function (s, e) {
-                    if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                        let col = s.columns[e.col];
-
-                        if (col.binding === 'order_action' && userinfo.can_write()) {
-                            let btn = document.createElement("button");
-                            btn.className = "btn-default";
-                            btn.style.width = "100%";
-                            btn.style.height = "18px";
-                            btn.innerText = "지시";
-                            let row = s.rows[e.row];
-                            btn.onclick = function () {
-                                let selectedItem = row.dataItem;
-                                _this.selectedIndex = s.rows.findIndex(r => r.dataItem === selectedItem);
-                                handleOrderClick(_this.selectedIndex, row.dataItem);
-                            };
-                            e.cell.innerHTML = "";
-                            e.cell.appendChild(btn);
-                        }
-                    }
-                });
 
                 // 수주목록내 작업지시 버튼 클릭
                 function handleOrderClick(rowIndex, selectedItem) {
@@ -623,24 +548,23 @@
                         selectedItem.workcenter_id = null;
                         selectedItem.workshift = null;
                         selectedItem.AdditionalQty = 0;
-                        // _this.semiGrid.collectionView.refresh();
+                        // _this.semiGrid.refresh();
 
-                        let main_grid = _this.grid.collectionView.currentItem;
+                        let main_grid = _this.grid.current();
 
                         let restoreIndex = _this.selectedIndex || 0;
                         _this.grid.selectedIndex = -1;
                         setTimeout(() => {
                             // 선택 해제 후 다른 행을 선택했다가 다시 복원
-                            if (_this.grid.rows.length > 1) {
+                            if (_this.grid.getPageRows().length > 1) {
                                 _this.grid.select(
                                     restoreIndex === 0 ? 1 : 0,
                                     0
                                 );
                             }
                             setTimeout(() => {
-                                _this.grid.select(restoreIndex, 0); // 진짜 복원
-                                _this.grid.scrollIntoView(restoreIndex, 0); // 스크롤 이동
-                                _this.loadSemiJobResList(_this.grid.collectionView.items[restoreIndex]);
+                                _this.grid.select(_this.grid.getPageRows()[restoreIndex]); // 진짜 복원
+                                _this.loadSemiJobResList(_this.grid.getView()[restoreIndex]);
                                 _this.selectedIndex = 0;
                             }, 50);
                         }, 50);
@@ -688,14 +612,14 @@
                             }
                         });
 
-                        _this.grid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                        _this.grid.setData(result.data);
 
                         let restoreIndex = _this.selectedIndex || 0;
                         _this.grid.selectedIndex = -1;
                         setTimeout(() => {
-                            _this.grid.select(restoreIndex, 0);
+                            _this.grid.select(_this.grid.getPageRows()[restoreIndex]);
 
-                            let item = _this.grid.rows[restoreIndex]?.dataItem;
+                            let item = _this.grid.getPageRows()[restoreIndex];
                             if (item) {
                                 _this.loadJobResList(item);
                                 _this.loadSemiJobResList(item);
@@ -707,9 +631,9 @@
                 };
 
                 AjaxUtil.getAsyncData(this.url + '/suju_list', data, fnsuccess);
-                _this.jobResGrid.itemsSource = new wijmo.collections.CollectionView([]);
-                _this.semiGrid.itemsSource = new wijmo.collections.CollectionView([]);
-                _this.semiJobResGrid.itemsSource = new wijmo.collections.CollectionView([]);
+                _this.jobResGrid.setData([]);
+                _this.semiGrid.setData([]);
+                _this.semiJobResGrid.setData([]);
                 $('#btnJobResDetail').attr('disabled', true);
                 $('#btnSemiJobResDetail').attr('disabled', true);
             }
@@ -734,113 +658,41 @@
                     dicWorkCenter[item.value] = item.text;
                 });
 
-                let workshiftMap = new wijmo.grid.DataMap(this.workshifOptions, 'value', 'text');
-                let workcenterMap = new wijmo.grid.DataMap(this.workcenterOptions, 'value', 'text');
+                let workshiftMap = (this.workshifOptions || []).map(o => ({v: o.value, n: o.text}));   // 위즈모 DataMap → EditTable 선택지
+                let workcenterMap = (this.workcenterOptions || []).map(o => ({v: o.value, n: o.text}));   // 위즈모 DataMap → EditTable 선택지
 
 
-                this.semiGrid = new wijmo.grid.FlexGrid('#semiGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    showMarquee: true,
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (
-                            e.panel.cellType === wijmo.grid.CellType.ColumnHeader &&
-                            (
-                                s.columns[e.col].binding === 'AdditionalQty' ||
-                                s.columns[e.col].binding === 'workcenter_id' ||
-                                s.columns[e.col].binding === 'prod_date' ||
-                                s.columns[e.col].binding === 'workshift'
-                            )
-                        ) {
-                            e.cell.style.color = '#5567ff'; // 글자 색깔 변경
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            let col = s.columns[e.col];
-                            if (col.binding === 'prod_date') {
-                                const item = s.rows[e.row].dataItem;
-
-                                // 기존 내용 제거
-                                e.cell.innerHTML = '';
-
-                                // input 생성
-                                let input = document.createElement('input');
-                                input.type = 'date';
-                                input.style.width = '85%';
-                                input.style.minWidth = '130px';
-                                input.style.height = '100%';
-                                input.style.border = 'none';
-                                input.style.padding = '0 16px 0 0';
-                                input.style.font = 'inherit';
-                                input.style.zIndex = '0';
-
-                                input.value = item.prod_date ? item.prod_date.substring(0, 10) : '';
-
-                                // 값 변경 시 dataItem에 반영
-                                input.addEventListener('change', function () {
-                                    item.prod_date = input.value;
-                                });
-
-                                e.cell.appendChild(input);
-                            }
-                        }
-                    },
+                this.semiGrid = new EditTable('#semiGrid', {
                     columns: [
-                        {binding: 'id', header: '수주pk', visible: false, isReadOnly: true},
-                        {binding: 'mat_suju_num', header: '제품주문번호', width: 140, isReadOnly: true, align: 'center'},
-                        {binding: 'group_name', header: '제품그룹', width: 140, isReadOnly: true, align: 'center'},
-                        {binding: 'mat_pk', header: '제품pk', visible: false, isReadOnly: true},
-                        {binding: 'mat_code', header: '제품코드', width: 120, align: 'center', isReadOnly: true},
-                        {binding: 'mat_name', header: '제품명', width: 220, isReadOnly: true, align: 'left'},
-                        {binding: 'unit_name', header: '단위', width: 120, isReadOnly: true, align: 'center'},
-                        {binding: 'order_qty', header: '필요량', width: 120, align: 'right', format: 'n2', isReadOnly: true},
-                        {binding: 'ordered_qty', header: '기지시량', width: 120, align: 'right', format: 'n2', isReadOnly: true},
-                        {binding: 'AdditionalQty', header: '지시량', width: 120, align: 'right', format: 'n2', isReadOnly: false},
-                        {binding: 'workcenter_id', header: '워크센터', width: 120, dataMap: workcenterMap, isReadOnly: false},
-                        {binding: 'prod_date', header: '생산일', width: 140, align: 'center', isReadOnly: true},
-                        {binding: 'workshift', header: '근무조', width: 120, dataMap: workshiftMap, isReadOnly: false},
-                        {binding: 'order_action', header: '지시', width: 80, align: 'center', isReadOnly: true}
+                        {key: 'id', header: '수주pk', visible: false, readOnly: true},
+                        {key: 'mat_suju_num', header: '제품주문번호', width: 140, readOnly: true, align: 'center'},
+                        {key: 'group_name', header: '제품그룹', width: 140, readOnly: true, align: 'center'},
+                        {key: 'mat_pk', header: '제품pk', visible: false, readOnly: true},
+                        {key: 'mat_code', header: '제품코드', width: 120, align: 'center', readOnly: true},
+                        {key: 'mat_name', header: '제품명', width: 220, readOnly: true, align: 'left'},
+                        {key: 'unit_name', header: '단위', width: 120, readOnly: true, align: 'center'},
+                        {key: 'order_qty', header: '필요량', width: 120, align: 'right', format: 'n2', readOnly: true},
+                        {key: 'ordered_qty', header: '기지시량', width: 120, align: 'right', format: 'n2', readOnly: true},
+                        {key: 'AdditionalQty', header: '지시량', width: 120, align: 'right', format: 'n2', readOnly: false},
+                        {key: 'workcenter_id', header: '워크센터', width: 120, type: 'select', options: workcenterMap, readOnly: false},
+                        {key: 'prod_date', header: '생산일', width: 140, align: 'center', type: 'date', readOnly: false},   // 위즈모 formatItem 날짜 입력칸 → 날짜 칸
+                        {key: 'workshift', header: '근무조', width: 120, type: 'select', options: workshiftMap, readOnly: false},
+                        {key: 'order_action', header: '지시', width: 80, align: 'center', readOnly: true,
+                         // 위즈모 formatItem 으로 그리던 '지시' 버튼 (클릭은 아래 [data-custom-btn] 처리기)
+                         render: (v, item) => userinfo.can_write() ? '<button class="btn-default" style="width:100%;height:25px;" data-custom-btn="1" suju_id="' + item.id + '">지시</button>' : '', format: () => ''}
                     ]
                 });
 
-                new FlexGridContextMenu(this.semiGrid);
-                this.semiGrid.downloadFileName = '반제품 작업지시';
+                this.semiGrid.opts.fileName = '반제품 작업지시';
 
-                _this.semiGrid.formatItem.addHandler(function (s, e) {
-                    if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                        let col = s.columns[e.col];
-
-                        if (col.binding === 'order_action' && userinfo.can_write()) {
-                            let btn = document.createElement("button");
-                            let row = s.rows[e.row];
-                            let item = row.dataItem;
-
-                            btn.className = "btn-default";
-                            btn.style.width = "100%";
-                            btn.style.height = "25px";
-                            btn.innerText = "지시";
-
-                            // 아래 속성들을 추가해줍니다
-                            btn.setAttribute("data-custom-btn", e.row); // dindex = row index
-                            btn.setAttribute("suju_id", item.id);  // 필요한 데이터
-
-                            e.cell.innerHTML = "";
-                            e.cell.appendChild(btn);
-
-                        }
-                    }
-                });
 
                 // 반제품 목록내 작업지시 버튼 클릭
                 $('#semiGrid').on("click", "[data-custom-btn]", function () {
-                    let dindex = this.getAttribute("data-custom-btn");
                     let suju_id = this.getAttribute("suju_id");
-                    let items = _this.semiGrid.selectedItems[0];
+                    let items = _this.semiGrid.hitTest({target: this}).item || _this.semiGrid.selectedItems[0];   // 누른 버튼의 행
+                    let dindex = _this.semiGrid.getPageRows().indexOf(items);
 
-                    _this.selectedIndex = _this.grid.selection.row;
+                    _this.selectedIndex = _this.grid.getPageRows().indexOf(_this.grid.current());
 
                     if (items.length === 0) {
                         return;
@@ -881,58 +733,27 @@
             // 해당생산지시
             initJobRes() {
                 let _this = this;
-                this.jobResGrid = new wijmo.grid.FlexGrid('#jobResGrid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    isReadOnly: true,
-                    showMarquee: true,
+                // 하위행(suju_id 있고 작업지시번호 없음)은 규격 · 지시량만 보인다 (위즈모 formatItem 대신)
+                const jrSub = r => !!(r && r.suju_id && !r.WorkOrderNumber);
+                this.jobResGrid = new EditTable('#jobResGrid', {
+                    readOnly: true,
                     childItemsPath: 'items',
-                    formatItem: function (s, e) {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            const row = s.rows[e.row];
-                            const item = row.dataItem;
-
-                            // 하위행이면 별도 출력
-                            if (item && item.suju_id && !item.WorkOrderNumber) {
-                                const col = s.columns[e.col];
-                                e.cell.style.backgroundColor = 'transparent';
-
-                                // 셀 내부 div를 찾음
-                                const cellContent = e.cell.querySelector('.wj-cell') || e.cell;
-
-                                if (col.binding === 'standard') {
-                                    e.cell.style.textAlign = 'center';
-                                    cellContent.textContent = item.Standard;
-                                } else if (col.binding === 'OrderQty') {
-                                    e.cell.style.textAlign = 'right';
-                                    cellContent.textContent = item.Qty;
-                                } else if (!['standard', 'OrderQty'].includes(col.binding)) {
-                                    cellContent.textContent = '';
-                                }
-                            }
-                        }
-                    },
                     columns: [
-                        {binding: 'WorkOrderNumber', header: '작업지시번호', width: 170, align: 'center'},
-                        {binding: 'ProductionDate', header: '생산일', width: 120, align: 'center'},
-                        {binding: 'CompanyName', header: '판매처', width: 170, align: 'left'},
-                        {binding: 'ShiftName', header: '근무조', width: 120, align: 'center'},
-                        {binding: 'mat_code', header: '제품코드', width: 120, align: 'center'},
-                        {binding: 'mat_name', header: '제품명', width: 300, align: 'left'},
-                        {binding: 'standard', header: '규격', width: 100, align: 'center'},
-                        {binding: 'OrderQty', header: '지시량', width: 100, align: 'right'},
-                        {binding: 'WorkcenterName', header: '워크센터', width: 120, align: 'center'},
-                        {binding: 'StateName', header: '상태', width: 100, align: 'center'},
-                        {binding: 'DueDate', header: '납기예정일', visible: false},
-                        {binding: 'Description', header: '메모', width: '*', align: 'center'}
+                        {key: 'WorkOrderNumber', header: '작업지시번호', width: 170, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'ProductionDate', header: '생산일', width: 120, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'CompanyName', header: '판매처', width: 170, align: 'left', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'ShiftName', header: '근무조', width: 120, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'mat_code', header: '제품코드', width: 120, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'mat_name', header: '제품명', width: 300, align: 'left', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'standard', header: '규격', width: 100, align: 'center', format: (v, r) => jrSub(r) ? r.Standard : v},
+                        {key: 'OrderQty', header: '지시량', width: 100, align: 'right', format: (v, r) => jrSub(r) ? r.Qty : v},
+                        {key: 'WorkcenterName', header: '워크센터', width: 120, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'StateName', header: '상태', width: 100, align: 'center', format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'DueDate', header: '납기예정일', visible: false, format: (v, r) => jrSub(r) ? '' : v},
+                        {key: 'Description', header: '메모', width: '1*', align: 'center', format: (v, r) => jrSub(r) ? '' : v}
                     ]
                 });
-                new FlexGridContextMenu(this.jobResGrid);
-                this.jobResGrid.downloadFileName = '제품 지시내역';
+                this.jobResGrid.opts.fileName = '제품 지시내역';
 
                 this.jobResGrid.hostElement.addEventListener('dblclick', function (e) {
                     let items = _this.jobResGrid.selectedItems;
@@ -963,7 +784,7 @@
                 });
 
                 $('#btnJobResPrint').click(function (e) {
-                    let allData = _this.jobResGrid?.collectionView?.items || [];
+                    let allData = _this.jobResGrid?.getView() || [];
                     console.log('btnJobResPrint allData', allData);
 
                     // ✅ 조건 필터링: 지시량 0이거나 취소 상태 제외
@@ -1065,30 +886,21 @@
             // 해당 반제품생산지시 내역
             initSemiJobRes() {
                 let _this = this;
-                this.semiJobResGrid = new wijmo.grid.FlexGrid('#semiJobResGrid', {
-                    autoGenerateColumns: false,
-                    isReadOnly: true,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
+                this.semiJobResGrid = new EditTable('#semiJobResGrid', {
+                    readOnly: true,
                     columns: [
-                        {binding: 'WorkOrderNumber', header: '작업지시번호', width: 140, align: 'center'},
-                        {binding: 'ProductionDate', header: '생산일', width: 120, align: 'center'},
-                        {binding: 'ShiftName', header: '근무조', width: 120, align: 'center'},
-                        {binding: 'mat_code', header: '제품코드', width: 120, align: 'center'},
-                        {binding: 'mat_name', header: '제품명', width: 300, align: 'left'},
-                        {binding: 'unit_name', header: '단위', width: 100, align: 'center'},
-                        {binding: 'OrderQty', header: '지시량', width: 100, align: 'right'},
-                        {binding: 'WorkcenterName', header: '워크센터', width: 120, align: 'center'},
-                        {binding: 'StateName', header: '상태', width: 100, align: 'center'}
+                        {key: 'WorkOrderNumber', header: '작업지시번호', width: 140, align: 'center'},
+                        {key: 'ProductionDate', header: '생산일', width: 120, align: 'center'},
+                        {key: 'ShiftName', header: '근무조', width: 120, align: 'center'},
+                        {key: 'mat_code', header: '제품코드', width: 120, align: 'center'},
+                        {key: 'mat_name', header: '제품명', width: 300, align: 'left'},
+                        {key: 'unit_name', header: '단위', width: 100, align: 'center'},
+                        {key: 'OrderQty', header: '지시량', width: 100, align: 'right'},
+                        {key: 'WorkcenterName', header: '워크센터', width: 120, align: 'center'},
+                        {key: 'StateName', header: '상태', width: 100, align: 'center'}
                     ]
                 });
-                new FlexGridContextMenu(this.semiJobResGrid);
-                this.semiJobResGrid.downloadFileName = '반제품 지시내역';
+                this.semiJobResGrid.opts.fileName = '반제품 지시내역';
 
                 this.semiJobResGrid.hostElement.addEventListener('dblclick', function (e) {
                     let items = _this.semiJobResGrid.selectedItems;
@@ -1282,7 +1094,7 @@
                                 selectedItem.SujuQty  = result.data.info.SujuQty;
                                 selectedItem.SujuQty2 = result.data.info.SujuQty2;
                             }
-                            _this.grid.collectionView.refresh();
+                            _this.grid.refresh();
                             _this.grid.invalidate();
                         }
 
@@ -1308,7 +1120,7 @@
                             row.CompanyName = item.CompanyName ?? ''; // item에 CompanyName이 있으면 복사
                         });
                         console.log('jobResGrid result', result.data );
-                        _this.jobResGrid.itemsSource = result.data;
+                        _this.jobResGrid.setData(result.data);
                     }
                 };
                 let url = this.url + '/joborder_list'
@@ -1322,7 +1134,7 @@
                 let _this = this;
                 let fnsuccess = function (result) {
                     if (result.data != null) {
-                        _this.semiJobResGrid.itemsSource = result.data;
+                        _this.semiJobResGrid.setData(result.data);
                     }
                 };
                 let url = this.url + '/semi_joborder_list'
@@ -1355,7 +1167,7 @@
                             }
                         });
 
-                        _this.semiGrid.itemsSource = result.data;
+                        _this.semiGrid.setData(result.data);
                     }
                 };
                 AjaxUtil.getAsyncData(url, param, fnsuccess);

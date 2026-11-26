@@ -1,7 +1,6 @@
 <html layout:decorate="~{layout_page}">
 <head>
     <style>
-        .wj-header { text-align: center !important; }
 
         /* 월 칸 표시 — ● 예정 / ✓ 완료 / ✕ 부적합 / 빨간 ● 지연 */
         .cal-plan  { color: #1f2937; font-size: 15px; }
@@ -9,7 +8,8 @@
         .cal-done  { color: #16a34a; font-weight: 800; }
         .cal-fail  { color: #dc2626; font-weight: 800; }
         .cal-clip  { font-size: 11px; margin-left: 2px; color: #64748b; }
-        .cal-cur   { background: #fffbea !important; }          /* 이번 달 열 */
+        .cal-cur   { background: #fffbea !important; }
+        .cal-cell  { cursor: pointer; }          /* 이번 달 열 */
         .cal-legend { display: flex; gap: 14px; align-items: center; font-size: 13px; color: #475569; }
         .cal-legend b { font-size: 15px; }
 
@@ -263,70 +263,58 @@
                 for (let m = 1; m <= 12; m++) row['m' + m] = cellState(i, m);
                 return row;
             });
-            grid.itemsSource = new wijmo.collections.CollectionView(rows);
+            grid.setData(rows);
             grid.invalidate();   // 이번 달 열 강조를 연도에 맞춰 다시 그린다
         }
 
         function buildGrid() {
             const cols = [
-                {binding: 'no',          header: 'NO.',             width: 50,  align: 'center'},
-                {binding: 'mgmt_no',     header: '관리번호',         width: 140, align: 'center'},
-                {binding: 'device_no',   header: '기기번호',         width: 110, align: 'center'},
-                {binding: 'name',        header: '장비 및 계측기명', width: 220, align: 'left'},
-                {binding: 'cycle_month', header: '주기(M)',          width: 70,  align: 'center'}
+                {key: 'no',          header: 'NO.',             width: 50,  align: 'center'},
+                {key: 'mgmt_no',     header: '관리번호',         width: 140, align: 'center'},
+                {key: 'device_no',   header: '기기번호',         width: 110, align: 'center'},
+                {key: 'name',        header: '장비 및 계측기명', width: 220, align: 'left'},
+                {key: 'cycle_month', header: '주기(M)',          width: 70,  align: 'center'}
             ];
-            for (let m = 1; m <= 12; m++) cols.push({binding: 'm' + m, header: m + '월', width: 56, align: 'center'});
+            // 위즈모 formatItem 대신 : 월 칸은 render(●/✓/✕ + 📎) · 이번 달 열 cal-cur · 실시일 title
+            const calRender = (it, m) => {
+                const st = it['m' + m];
+                const rec = (REC[it.id] || {})[ym(YEAR, m)];
+                // 성적서는 결과와 상관없이 붙을 수 있다 — 어느 상태든 📎 를 함께 보인다
+                const clip = ((FILES[it.id] || {})[ym(YEAR, m)] || 0) > 0 ? '<span class="cal-clip">📎</span>' : '';
+                const html = ({
+                    plan: '<span class="cal-plan">●</span>',
+                    late: '<span class="cal-late">●</span>',
+                    done: '<span class="cal-done">✓</span>',
+                    fail: '<span class="cal-fail">✕</span>'
+                }[st] || '') + clip;
+                const tip = rec && rec.done_date ? rec.done_date + (rec.agency ? ' · ' + rec.agency : '') : '';
+                return tip ? '<span title="' + String(tip).replace(/"/g, '&quot;') + '">' + html + '</span>' : html;
+            };
+            for (let m = 1; m <= 12; m++) cols.push({key: 'm' + m, header: m + '월', width: 56, align: 'center', sortable: false,
+                render: (v, it) => calRender(it, m),
+                format: v => ({plan: '계획', late: '지연', done: '완료', fail: '불합격'})[v] || '',   // 엑셀 내려받기 글자
+                cellClass: () => 'cal-cell' + (ym(YEAR, m) === NOW_YM ? ' cal-cur' : '')});
 
-            grid = new wijmo.grid.FlexGrid('#theGrid', {
-                autoGenerateColumns: false,
-                isReadOnly: true,
-                selectionMode: wijmo.grid.SelectionMode.Row,
-                headersVisibility: wijmo.grid.HeadersVisibility.Column,
+            grid = new EditTable('#theGrid', {
+                readOnly: true,
                 frozenColumns: 5,
                 columns: cols,
-                formatItem: function (s, e) {
-                    if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                        const b = s.columns[e.col].binding;
-                        if (/^m\d+$/.test(b) && ym(YEAR, Number(b.slice(1))) === NOW_YM) e.cell.classList.add('cal-cur');
-                        return;
-                    }
-                    if (e.panel.cellType !== wijmo.grid.CellType.Cell) return;
-                    const b = s.columns[e.col].binding;
-                    if (!/^m\d+$/.test(b)) return;
-
-                    const m = Number(b.slice(1));
-                    const it = s.rows[e.row].dataItem;
-                    const st = it[b];
-                    const rec = (REC[it.id] || {})[ym(YEAR, m)];
-                    // 성적서는 결과와 상관없이 붙을 수 있다 — 어느 상태든 📎 를 함께 보인다
-                    const clip = ((FILES[it.id] || {})[ym(YEAR, m)] || 0) > 0 ? '<span class="cal-clip">📎</span>' : '';
-                    const html = ({
-                        plan: '<span class="cal-plan">●</span>',
-                        late: '<span class="cal-late">●</span>',
-                        done: '<span class="cal-done">✓</span>',
-                        fail: '<span class="cal-fail">✕</span>'
-                    }[st] || '') + clip;
-                    e.cell.innerHTML = html;
-                    e.cell.style.cursor = 'pointer';
-                    if (ym(YEAR, m) === NOW_YM) e.cell.classList.add('cal-cur');
-                    if (rec && rec.done_date) e.cell.title = rec.done_date + (rec.agency ? ' · ' + rec.agency : '');
-                }
             });
 
             // 월 칸 클릭 → 결과 입력
             grid.hostElement.addEventListener('click', function (ev) {
                 const ht = grid.hitTest(ev);
-                if (ht.cellType !== wijmo.grid.CellType.Cell) return;
-                const b = grid.columns[ht.col].binding;
+                if (ht.cellType !== 'cell') return;
+                const b = grid.columns[ht.col].key;
                 if (!/^m\d+$/.test(b)) return;
-                const it = grid.rows[ht.row].dataItem;
+                const it = grid.getPageRows()[ht.row];
                 openRecord(it, Number(b.slice(1)));
             });
         }
 
         // ── 계측기 ───────────────────────────────────────────────
         function selectedInst() {
-            const it = grid && grid.collectionView && grid.collectionView.currentItem;
+            const it = grid && grid.getData() && grid.current();
             if (!it) { Alert.alert('', '계측기를 먼저 선택하세요.'); return null; }
             return it;
         }

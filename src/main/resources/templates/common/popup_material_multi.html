@@ -88,7 +88,7 @@
                     this.checkVal = false
                 }
                 this.grid = null;
-                this.viewData = new wijmo.collections.CollectionView();
+                this.viewData = [];
                 this.selectedItem = null;
                 this.callback = null;
                 this.modalContainer = new PopupDraggable('품목 선택');
@@ -114,7 +114,7 @@
 
                 let result = AjaxUtil.getSyncData(url, data);
                 if (result.data != null) {
-                    _this.viewData.sourceCollection = result.data;
+                    _this.grid.setData(result.data);
                 }
 
                 //검색버튼을 누르고 초기화한다
@@ -137,33 +137,20 @@
                 let $content = $(content);
                 this.modalContainer.open({ width: 640, height: 510, $content });
 
-                this.grid = new wijmo.grid.FlexGrid('#material-search-grid', {
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    isReadOnly: true,
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
+                this.grid = new EditTable('#material-search-grid', {
+                    rowCheck: true,
+                    readOnly: true,
                     columns: [
-                        { binding: 'MaterialTypeName', header: '품목구분', width: 100, align: 'left' },
-                        { binding: 'group_name', header: '품목그룹', width: 110, align: 'left' },
-                        { binding: 'Code', header: '품목코드', width: 110, align: 'center' },
-                        { binding: 'Name', header: '품목명', width: 230, align: 'left' },
-                    ],
-                    itemsSource: this.viewData,
+                        { key: 'MaterialTypeName', header: '품목구분', width: 100, align: 'left' },
+                        { key: 'group_name', header: '품목그룹', width: 110, align: 'left' },
+                        { key: 'Code', header: '품목코드', width: 110, align: 'center' },
+                        { key: 'Name', header: '품목명', width: 230, align: 'left' },
+                    ]
                 });
-                this.grid.select(-1, -1);
+                this.grid.setData(this.viewData);
+                this.grid.select(null);
 
-                let selector = new wijmo.grid.selector.Selector(this.grid, {
-                    itemChecked: function () {
-
-                    }
-                })
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '품목 내역';
+                this.grid.opts.fileName = '품목 내역';
 
                 this.$btnMaterialSearch = $content.find('#btnMaterialSearch');
                 this.$cboMaterialType = $content.find('#cboMaterialType');
@@ -194,7 +181,7 @@
 
                 this.$btnMaterialSelect.click(function (e) {
                     // 그리드에서 현재 선택된 item을 찾아서 호출한다.
-                    let items = _this.grid.selectedItems;
+                    let items = (_this.grid.getChecked().length ? _this.grid.getChecked() : (_this.grid.getChecked().length ? _this.grid.getChecked() : _this.grid.selectedItems));
                     if (items.length === 0) {
                         return false;
                     }
@@ -203,7 +190,7 @@
                 });
 
                 this.grid.hostElement.addEventListener('dblclick', function (e) {
-                    let items = _this.grid.selectedItems;
+                    let items = (_this.grid.getChecked().length ? _this.grid.getChecked() : (_this.grid.getChecked().length ? _this.grid.getChecked() : _this.grid.selectedItems));
                     if (items.length === 0) {
                         return false;
                     }
@@ -233,7 +220,7 @@
                 let $btnTest = $('#btnTest');
 
                 $btnTest.click(function (e) {
-                    _this.grid.collectionView.refresh();
+                    _this.grid.refresh();
                 });
             }
 

@@ -1,6 +1,14 @@
 <html layout:decorate="~{layout_page}">
 <head>
     <style>
+        /* 위즈모 itemFormatter 대신 */
+        .et td.uph-good { background: #e3f6ec; color: #0a7c46; }
+        .et td.uph-mid  { background: #fff4e0; color: #b4560a; }
+        .et td.uph-bad  { background: #fdecec; color: #d64545; }
+        .et td.uph-zero { color: #c2c9d4; }
+        .et tr.uph-sum td { font-weight: bold; }
+        .et tr.uph-sum td:not(.uph-good):not(.uph-mid):not(.uph-bad) { background: #eef3f9; }
+        .et tr.uph-sum3 td { border-bottom: 2px solid #444; }
         .uph-note { color:#8a94a4; font-size:12px; margin-top:10px; line-height:1.6; }
 
         /* ── KPI 카드 ─────────────────────────────── */
@@ -142,86 +150,39 @@
             }
 
             init() {
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    allowSorting: wijmo.grid.AllowSorting.MultiColumn,
-                    allowMerging: wijmo.grid.AllowMerging.Cells,
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    isReadOnly: true,
+                const _this = this;
+                // 위즈모 itemFormatter 대신 : 월 칸 숫자 형식(UPH · 효율 n1, 그 밖 n0) · UPH 목표 대비 색 · 0 흐리게 · 전체 요약 블록 강조
+                const monFmt = (v, r) => typeof v === 'number'
+                    ? v.toLocaleString('ko-KR', (r.gubn === '2' || r.gubn === '3') ? {minimumFractionDigits: 1, maximumFractionDigits: 1} : {maximumFractionDigits: 0})
+                    : (v == null ? '' : v);
+                const monCls = (v, r) => {
+                    if (r.gubn === '3' && typeof v === 'number' && v > 0 && _this.target > 0) {
+                        const q = v / _this.target;
+                        return 'et-bold ' + (q >= 1 ? 'uph-good' : (q >= 0.8 ? 'uph-mid' : 'uph-bad'));
+                    }
+                    return v === 0 ? 'uph-zero' : '';
+                };
+                this.grid = new EditTable('#theGrid', {
+                    rowClass: r => r.__summary ? ('uph-sum' + (r.gubn === '3' ? ' uph-sum3' : '')) : '',
+                    readOnly: true,
                     frozenColumns: 2,
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
                     columns: [
-                        { binding: 'proc_name', header: '공정', width: 150, allowMerging: true },
-                        { binding: 'gubn_label', header: '구분', width: 120 },
+                        { key: 'proc_name', header: '공정', width: 150, merge: true },
+                        { key: 'gubn_label', header: '구분', width: 120, align: 'center', cellClass: r => r.gubn === '3' ? 'et-bold' : '' },
                         ...Array.from({ length: 12 }, (_, i) => ({
-                            binding: `mon_${i + 1}`,
+                            key: `mon_${i + 1}`,
                             header: `${i + 1}월`,
                             width: 80,
                             align: 'right',
-                            allowSorting: false
+                            sortable: false,
+                            format: (v, r) => monFmt(v, r),
+                            cellClass: r => monCls(r[`mon_${i + 1}`], r)
                         }))
                     ]
                 });
 
-                this.grid.itemFormatter = (panel, row, col, cell) => {
-                    if (panel.cellType !== wijmo.grid.CellType.Cell) return;
 
-                    const colName = panel.columns[col].binding;
-                    const rowData = panel.rows[row]?.dataItem;
-                    if (!rowData) return;
-
-                    cell.style.fontWeight = '';
-                    cell.style.background = '';
-                    cell.style.borderBottom = '';
-                    cell.style.color = '';
-
-                    if (colName === 'proc_name') {
-                        cell.style.textAlign = 'left';
-                        cell.style.display = 'flex';
-                        cell.style.alignItems = 'center';
-                    }
-                    if (colName === 'gubn_label') {
-                        cell.style.textAlign = 'center';
-                        if (rowData.gubn === '3') cell.style.fontWeight = 'bold';
-                    }
-
-                    if (colName.startsWith('mon_')) {
-                        const value = panel.getCellData(row, col, false);
-                        if (typeof value === 'number') {
-                            cell.textContent = (rowData.gubn === '2' || rowData.gubn === '3')
-                                ? wijmo.Globalize.format(value, 'n1')
-                                : wijmo.Globalize.format(value, 'n0');
-                        }
-                        cell.style.textAlign = 'right';
-
-                        // UPH 목표 대비 색상
-                        if (rowData.gubn === '3' && typeof value === 'number' && value > 0 && this.target > 0) {
-                            const r = value / this.target;
-                            cell.style.fontWeight = 'bold';
-                            if (r >= 1)        { cell.style.background = '#e3f6ec'; cell.style.color = '#0a7c46'; }
-                            else if (r >= 0.8) { cell.style.background = '#fff4e0'; cell.style.color = '#b4560a'; }
-                            else               { cell.style.background = '#fdecec'; cell.style.color = '#d64545'; }
-                        }
-                        if (value === 0) cell.style.color = '#c2c9d4';
-                    }
-
-                    // 전체 요약 블록 강조
-                    if (rowData.__summary) {
-                        cell.style.fontWeight = 'bold';
-                        cell.style.background = cell.style.background || '#eef3f9';
-                        if (rowData.gubn === '3') cell.style.borderBottom = '2px solid #444';
-                    }
-                };
-
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '시간당 생산량';
-                this.grid.mergeManager = new CustomMergeManager(this.grid);
+                this.grid.opts.fileName = '시간당 생산량';
             }
 
             searchMainData() {
@@ -275,7 +236,7 @@
             renderAll() {
                 const detail = this.expandRows(this.rawRows);
                 const summary = this.makeSummaryRows(this.rawRows);
-                this.grid.itemsSource = [...summary, ...detail];
+                this.grid.setData([...summary, ...detail]);
                 this.grid.frozenRows = summary.length;
 
                 this.renderKpiPanel(summary);
@@ -401,28 +362,7 @@
             });
         });
 
-        class CustomMergeManager extends wijmo.grid.MergeManager {
-            getMergedRange(panel, row, col, clip = true) {
-                if (panel.cellType !== wijmo.grid.CellType.Cell) {
-                    return super.getMergedRange(panel, row, col, clip);
-                }
-                const colName = panel.columns[col].binding;
-                if (colName === 'proc_name') {
-                    const val = panel.getCellData(row, col, false);
-                    let rng = new wijmo.grid.CellRange(row, col);
-                    while (rng.row > 0) {
-                        if (panel.getCellData(rng.row - 1, col, false) !== val) break;
-                        rng.row--;
-                    }
-                    while (rng.row2 < panel.rows.length - 1) {
-                        if (panel.getCellData(rng.row2 + 1, col, false) !== val) break;
-                        rng.row2++;
-                    }
-                    return rng.isSingleCell ? null : rng;
-                }
-                return super.getMergedRange(panel, row, col, clip);
-            }
-        }
+        // 위즈모 CustomMergeManager(공정 칸 위아래 같은 값 병합) → proc_name 칸 merge: true
     </script>
 </th:block>
 </html>

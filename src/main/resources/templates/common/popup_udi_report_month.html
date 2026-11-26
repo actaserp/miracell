@@ -25,7 +25,7 @@
         constructor(supplyFlagCode) {
             this.grid = null;
             this.supplyFlagCode = supplyFlagCode || '1';
-            this.viewData = new wijmo.collections.CollectionView();
+            this.viewData = [];
             this.onDone = null;
             this.modalContainer = new PopupDraggable('UDI 월별 보고확정 / 취소');
         }
@@ -48,7 +48,7 @@
                 if (r.canceled_cnt) parts.push('취소 ' + r.canceled_cnt);
                 r.state_summary = parts.join(', ') || '-';
             });
-            this.viewData.sourceCollection = rows;
+            this.grid.setData(rows);
         }
 
         show(supplyFlagCode, onDone) {
@@ -60,52 +60,34 @@
             let $content = $(content);
             this.modalContainer.open({ width: 760, height: 480, $content });
 
-            this.grid = new wijmo.grid.FlexGrid('#udi-report-month-grid', {
-                selectionMode: wijmo.grid.SelectionMode.Row,
-                autoGenerateColumns: false,
-                showMarquee: true,
-                isReadOnly: true,
+            this.grid = new EditTable('#udi-report-month-grid', {
+                readOnly: true,
                 columns: [
-                    {binding: 'std_month_fmt', header: '보고기준월', width: 110, align: 'center'},
-                    {binding: 'state_summary', header: '상태(건수)', width: 200, align: 'left'},
-                    {binding: 'total_qty',     header: '총수량',    width: 90,  align: 'right'},
-                    {binding: 'action',        header: '처리',      width: '*', align: 'center'},
+                    {key: 'std_month_fmt', header: '보고기준월', width: 110, align: 'center'},
+                    {key: 'state_summary', header: '상태(건수)', width: 200, align: 'left'},
+                    {key: 'total_qty',     header: '총수량',    width: 90,  align: 'right'},
+                    {key: 'action',        header: '처리',      width: '1*', align: 'center', render: (v, item) => {
+                                let html = '';
+                                let reportable = (item.temp_cnt + item.canceled_cnt) > 0;   // t 또는 c
+                                if (item.confirmed_cnt > 0 && !reportable) {
+                                    // 확정만 있음 → 취소만 가능
+                                    html = '<button class="btn-mini btn-cancel" data-m="' + item.std_month + '">보고취소</button>';
+                                } else if (item.confirmed_cnt > 0 && reportable) {
+                                    // 확정 + (임시/취소) 혼재 → 취소 먼저 유도(재보고 절차)
+                                    html = '<button class="btn-mini btn-cancel" data-m="' + item.std_month + '">보고취소</button>'
+                                         + ' <span style="color:#b4560a;font-size:11px;">(취소 후 재보고)</span>';
+                                } else if (reportable) {
+                                    // 임시 또는 취소만 있음 → 보고(재보고)
+                                    let label = (item.temp_cnt > 0 && item.canceled_cnt === 0) ? '보고' : '재보고';
+                                    html = '<button class="btn-mini btn-report" data-m="' + item.std_month + '">' + label + '</button>';
+                                } else {
+                                    html = '<span style="color:#aaa;">-</span>';
+                                }
+                        return html;
+                    }},
                 ],
-                itemsSource: this.viewData,
-                formatItem: (s, e) => {
-                    if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                        e.cell.style.textAlign = 'center';
-                        return;
-                    }
-                    if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                        let col = s.columns[e.col];
-                        let item = s.rows[e.row].dataItem;
-                        if (col.binding === 'action') {
-                            // 상태에 따른 액션 버튼
-                            //  - 보고 대상(임시 t / 취소 c)이 있으면 [보고]
-                            //  - 확정(r)이 있으면 [보고취소]
-                            let html = '';
-                            let reportable = (item.temp_cnt + item.canceled_cnt) > 0;   // t 또는 c
-                            if (item.confirmed_cnt > 0 && !reportable) {
-                                // 확정만 있음 → 취소만 가능
-                                html = '<button class="btn-mini btn-cancel" data-m="' + item.std_month + '">보고취소</button>';
-                            } else if (item.confirmed_cnt > 0 && reportable) {
-                                // 확정 + (임시/취소) 혼재 → 취소 먼저 유도(재보고 절차)
-                                html = '<button class="btn-mini btn-cancel" data-m="' + item.std_month + '">보고취소</button>'
-                                     + ' <span style="color:#b4560a;font-size:11px;">(취소 후 재보고)</span>';
-                            } else if (reportable) {
-                                // 임시 또는 취소만 있음 → 보고(재보고)
-                                let label = (item.temp_cnt > 0 && item.canceled_cnt === 0) ? '보고' : '재보고';
-                                html = '<button class="btn-mini btn-report" data-m="' + item.std_month + '">' + label + '</button>';
-                            } else {
-                                html = '<span style="color:#aaa;">-</span>';
-                            }
-                            e.cell.innerHTML = html;
-                        }
-                    }
-                },
             });
-            this.grid.rowHeaders.columns.splice(0, 1);
+            this.grid.setData(this.viewData);
 
             // 버튼 클릭(이벤트 위임)
             $(this.grid.hostElement).on('click', '.btn-report', function () {

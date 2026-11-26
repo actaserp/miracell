@@ -81,42 +81,24 @@
             }
 
             init() {
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    allowSorting: 'MultiColumn',
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    isReadOnly: true,
+                this.grid = new EditTable('#theGrid', {
+                    footerLabel: '합계',
+                    readOnly: true,
                     columns: [
-                        {binding: 'udi_di_code',    header: 'UDI-DI',  width: 170, align: 'left'},
-                        {binding: 'material_name',  header: '품목명',   width: 180, align: 'left'},
-                        {binding: 'std_code',       header: '표준코드', width: 370, align: 'left'},
-                        {binding: 'delivery_qty', header: '납품수량', width: 100, align: 'right', format: 'n0'},
-                        {binding: 'return_qty', header: '반품수량', width: 100, align: 'right', format: 'n0'},
-                        {binding: 'disposal_qty', header: '폐기수량', width: 100, align: 'right', format: 'n0'},
-                        {binding: 'delivery_amt', header: '납품금액', width: 120, align: 'right', format: 'n0'},
-                        {binding: 'report_cnt', header: '보고건수', width: 90, align: 'right', format: 'n0'},
-                        {binding: 'confirmed_cnt', header: '확정', width: 70, align: 'right', format: 'n0'},
-                        {binding: 'temp_cnt', header: '임시', width: 70, align: 'right', format: 'n0'},
-                    ],
-                    formatItem: function (s, e) {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
+                        {key: 'udi_di_code',    header: 'UDI-DI',  width: 170, align: 'left'},
+                        {key: 'material_name',  header: '품목명',   width: 180, align: 'left'},
+                        {key: 'std_code',       header: '표준코드', width: 370, align: 'left'},
+                        {key: 'delivery_qty', header: '납품수량', width: 100, align: 'right', format: 'n0', sum: true},
+                        {key: 'return_qty', header: '반품수량', width: 100, align: 'right', format: 'n0', sum: true},
+                        {key: 'disposal_qty', header: '폐기수량', width: 100, align: 'right', format: 'n0', sum: true},
+                        {key: 'delivery_amt', header: '납품금액', width: 120, align: 'right', format: 'n0', sum: true},
+                        {key: 'report_cnt', header: '보고건수', width: 90, align: 'right', format: 'n0', sum: true},
+                        {key: 'confirmed_cnt', header: '확정', width: 70, align: 'right', format: 'n0', sum: true},
+                        {key: 'temp_cnt', header: '임시', width: 70, align: 'right', format: 'n0', sum: true},
+                    ]
                 });
 
-                // 합계 행 표시
-                this.grid.columnFooters.rows.push(new wijmo.grid.GroupRow());
-                this.grid.bottomLeftCells.setCellData(0, 0, '합계');
-                this.grid.rowHeaders.columns[0].width = 170 + 180 + 370; // UDI-DI + 품목명 + 표준코드 너비 합산
-                ['delivery_qty', 'return_qty', 'disposal_qty', 'delivery_amt', 'report_cnt', 'confirmed_cnt', 'temp_cnt']
-                    .forEach(b => {
-                        this.grid.columns.getColumn(b).aggregate = wijmo.Aggregate.Sum;
-                    });
-
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = 'UDI_현황집계표';
+                this.grid.opts.fileName = 'UDI_현황집계표';
             }
 
             searchList() {
@@ -133,18 +115,12 @@
                     keyword: data['keyword'] || ''
                 };
                 let result = AjaxUtil.getSyncData(gUrl + '/summary', param);
-                this.grid.itemsSource = (result && result.data) ? result.data : [];
+                this.grid.setData((result && result.data) ? result.data : []);
             }
 
             excel() {
-                if (!this.grid.rows.length) { Alert.alert('', '다운로드할 데이터가 없습니다.'); return; }
-                if (wijmo.grid.xlsx && wijmo.grid.xlsx.FlexGridXlsxConverter) {
-                    wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(
-                        this.grid, {includeColumnHeaders: true}, 'UDI_현황집계표.xlsx');
-                } else {
-                    // xlsx 모듈 미로드 환경: 그리드 우클릭 메뉴의 내보내기를 사용
-                    Alert.alert('', '그리드에서 우클릭 후 내보내기를 사용해 주세요.');
-                }
+                if (!this.grid.getPageRows().length) { Alert.alert('', '다운로드할 데이터가 없습니다.'); return; }
+                this.grid.exportXlsx('UDI_현황집계표');
             }
         }
 

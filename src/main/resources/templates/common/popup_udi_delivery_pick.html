@@ -44,7 +44,7 @@
     class PopupUdiDeliveryPickPage {
         constructor() {
             this.grid = null;
-            this.viewData = new wijmo.collections.CollectionView();
+            this.viewData = [];
             this.callback = null;
             this.modalContainer = new PopupDraggable('확정 납품건 조회');
         }
@@ -62,7 +62,7 @@
                     ? r.supply_date.substr(0,4)+'-'+r.supply_date.substr(4,2)+'-'+r.supply_date.substr(6,2)
                     : r.supply_date;
             });
-            this.viewData.sourceCollection = rows;
+            this.grid.setData(rows);
         }
 
         show(callback) {
@@ -80,30 +80,22 @@
             $('#pickDateFrom').val(fmt(from));
             $('#pickDateTo').val(fmt(now));
 
-            this.grid = new wijmo.grid.FlexGrid('#udi-delivery-pick-grid', {
-                selectionMode: wijmo.grid.SelectionMode.Row,
-                autoGenerateColumns: false,
-                showMarquee: true,
-                isReadOnly: true,
+            this.grid = new EditTable('#udi-delivery-pick-grid', {
+                readOnly: true,
                 columns: [
-                    {binding: 'supply_date_fmt', header: '납품일',   width: 100, align: 'center'},
-                    {binding: 'udi_di_code',     header: 'UDI-DI',   width: 130, align: 'left'},
-                    {binding: 'std_code',        header: '표준코드', width: 200, align: 'left'},
-                    {binding: 'lot_no',          header: '로트',     width: 110, align: 'center'},
-                    {binding: 'manuf_ym',        header: '제조연월', width: 80,  align: 'center'},
-                    {binding: 'bcnc_code',       header: '거래처',   width: 120, align: 'center'},
-                    {binding: 'supply_qty',      header: '납품수량', width: 80,  align: 'right'},
-                ],
-                itemsSource: this.viewData,
-                formatItem: (s, e) => {
-                    if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                        e.cell.style.textAlign = 'center';
-                    }
-                },
+                    {key: 'supply_date_fmt', header: '납품일',   width: 100, align: 'center'},
+                    {key: 'udi_di_code',     header: 'UDI-DI',   width: 130, align: 'left'},
+                    {key: 'std_code',        header: '표준코드', width: 200, align: 'left'},
+                    {key: 'lot_no',          header: '로트',     width: 110, align: 'center'},
+                    {key: 'manuf_ym',        header: '제조연월', width: 80,  align: 'center'},
+                    {key: 'bcnc_code',       header: '거래처',   width: 120, align: 'center'},
+                    {key: 'supply_qty',      header: '납품수량', width: 80,  align: 'right'},
+                ]
             });
+            this.grid.setData(this.viewData);
 
             // 더블클릭 또는 행 선택 후 선택 처리
-            this.grid.addEventListener(this.grid.hostElement, 'dblclick', function () {
+            this.grid.hostElement.addEventListener('dblclick', function () {
                 _this.pickCurrent();
             });
 
@@ -117,7 +109,7 @@
         }
 
         pickCurrent() {
-            let item = this.grid.collectionView.currentItem;
+            let item = this.grid.current();
             if (!item) { Alert.alert('', '납품건을 선택하세요.'); return; }
             if (this.callback) this.callback(item);
             this.close();

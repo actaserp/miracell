@@ -165,39 +165,26 @@
             initJobOrder() {
                 let _this = this;
 
-                this.grid = new wijmo.grid.FlexGrid('#joborderGrid', {
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.All,
-                    autoGenerateColumns: false,
-                    isReadOnly: true,
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                    },
+                this.grid = new EditTable('#joborderGrid', {
+                    rowCheck: true,
+                    readOnly: true,
                     columns: [
-                        { binding: 'work_order_number', header: '작업 지시 번호', width: 140, align: 'center' },
-                        { binding: 'company_name', header: '판매처', width: 140, align: 'left' },
-                        { binding: 'mat_name', header: '제품', width: 180, align: 'left' },
-                        { binding: 'standard', header: '규격', width: 80, align: 'center' },
-                        { binding: 'unit_name', header: '단위', width: 80, align: 'center' },
-                        { binding: 'order_qty', header: '지시량', width: 100, align: 'right'},
-                        { binding: 'work_index', header: '작업 순서', width: 100, align: 'center' },
-                        { binding: 'production_date', header: '생산일', width: 120, align: 'center' },
-                        { binding: 'workcenter_name', header: '워크 센터', width: 100, align: 'center' },
-                        { binding: 'shift_name', header: '근무조', width: 100, align: 'center' },
-                        { binding: 'state_name', header: '상태', width: 100, align: 'center' }
+                        { key: 'work_order_number', header: '작업 지시 번호', width: 140, align: 'center' },
+                        { key: 'company_name', header: '판매처', width: 140, align: 'left' },
+                        { key: 'mat_name', header: '제품', width: 180, align: 'left' },
+                        { key: 'standard', header: '규격', width: 80, align: 'center' },
+                        { key: 'unit_name', header: '단위', width: 80, align: 'center' },
+                        { key: 'order_qty', header: '지시량', width: 100, align: 'right'},
+                        { key: 'work_index', header: '작업 순서', width: 100, align: 'center' },
+                        { key: 'production_date', header: '생산일', width: 120, align: 'center' },
+                        { key: 'workcenter_name', header: '워크 센터', width: 100, align: 'center' },
+                        { key: 'shift_name', header: '근무조', width: 100, align: 'center' },
+                        { key: 'state_name', header: '상태', width: 100, align: 'center' }
                     ]
                 });
 
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '작업 지시 내역';
+                this.grid.opts.fileName = '작업 지시 내역';
 
-                let selector = new wijmo.grid.selector.Selector(this.grid, {
-                    itemChecked: function () {
-
-                    }
-                })
 
                 AjaxUtil.fillSelectOptions($('#cboWorkShift'), 'shift', 'all', false);
                 AjaxUtil.fillSelectOptions($('#cboWorkCenter'), 'workcenter', 'all', false);
@@ -210,15 +197,15 @@
                 });
 
                 $('#btnUp').click(function (e) {
-                    GridUtil.changeOrder('U', _this.grid);
+                    (_this.grid.current() ? (_this.grid.moveRow(_this.grid.current(), -1) || Alert.alert('', '첫번째 Row가 선택되었습니다.')) : Alert.alert('', '순서를 변경할 Row 를 선택하세요.'));
                 });
 
                 $('#btnDown').click(function (e) {
-                    GridUtil.changeOrder('D', _this.grid);
+                    (_this.grid.current() ? (_this.grid.moveRow(_this.grid.current(), 1) || Alert.alert('', '마지막 Row가 선택되었습니다.')) : Alert.alert('', '순서를 변경할 Row 를 선택하세요.'));
                 });
 
                 $('#btnWorkIndexSave').click(function (e) {
-                    let length = _this.grid.itemsSource.items.length;
+                    let length = _this.grid.getData().length;
                     if (length === 0 || length === 1) {
                         return;
                     }
@@ -232,7 +219,7 @@
             saveWorkIndex() {
                 let _this = this;
                 let items = [];
-                $.each(_this.grid.itemsSource.items, function (idx, item) {
+                $.each(_this.grid.getData(), function (idx, item) {
                     items.push({id: item.id});
                 });
 
@@ -272,7 +259,7 @@
 
                 let fnsuccess = function (result) {
                     if (result != null) {
-                        _this.grid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                        _this.grid.setData(result.data);
                     }
                 };
                 AjaxUtil.getAsyncData(this.url + '/job_order_list', data, fnsuccess);
@@ -282,53 +269,23 @@
             // 해당소요자재
             initMaterialRequired() {
                 let _this = this;
-                this.matreqGrid = new wijmo.grid.FlexGrid('#matreqGrid', {
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    isReadOnly: true,
-                    formatItem: (s, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        // 이동량 열 헤더 스타일 적용
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader
-                            && s.columns[e.col].binding === 'input_req_qty') {
-                            e.cell.style.color = '#5567ff'; // 글자 색깔 변경
-                        }
-                    },
+                this.matreqGrid = new EditTable('#matreqGrid', {
+                    readOnly: true,
                     columns: [
                         // { binding: 'mat_type_name', header: '품목 유형', width: 120, align: 'center' },
-                        { binding: 'mat_group_name', header: '품목 그룹', width: 120, align: 'center' },
-                        { binding: 'mat_code', header: '품목 코드', width: 100, align: 'center' },
-                        { binding: 'mat_name', header: '품목 명', width: '*', align: 'left' },
-                        { binding: 'unit_name', header: '단위', width: 80, align: 'center' },
-                        { binding: 'requ_qty', header: '소요량', width: 70, align: 'right' },
-                        { binding: 'cur_stock', header: '창고 재고', width: 120, align: 'right' },
-                        { binding: 'process_stock', header: '공정창고 재고', width: 150, align: 'right', isReadOnly: true, visible: false },
-                        { binding: 'proc_safety_stock', header: '공정안전재고', width: 150, align: 'right', isReadOnly: true, visible: false },
-                        { binding: 'input_req_qty', header: '투입 요청량', width: 150, align: 'right',  isReadOnly: false, visible: false }
+                        { key: 'mat_group_name', header: '품목 그룹', width: 120, align: 'center' },
+                        { key: 'mat_code', header: '품목 코드', width: 100, align: 'center' },
+                        { key: 'mat_name', header: '품목 명', width: '1*', align: 'left' },
+                        { key: 'unit_name', header: '단위', width: 80, align: 'center' },
+                        { key: 'requ_qty', header: '소요량', width: 70, align: 'right' },
+                        { key: 'cur_stock', header: '창고 재고', width: 120, align: 'right', cellClass: r => r.cur_stock < r.requ_qty ? 'et-bad' : ''},
+                        { key: 'process_stock', header: '공정창고 재고', width: 150, align: 'right', readOnly: true, visible: false },
+                        { key: 'proc_safety_stock', header: '공정안전재고', width: 150, align: 'right', readOnly: true, visible: false },
+                        { key: 'input_req_qty', header: '투입 요청량', width: 150, align: 'right',  readOnly: false, visible: false }
                     ],
-                    itemFormatter: function (panel, row, col, cell) {
-                        if (panel.cellType === wijmo.grid.CellType.Cell) {
-                            let column = panel.columns[col];
-                            let item = panel.rows[row].dataItem;
-
-                            if (item && column.binding === 'cur_stock') {
-                                // 'cur_stock'이 'requ_qty'보다 작으면 배경색 변경
-                                if (item.cur_stock < item.requ_qty) {
-                                    cell.style.backgroundColor = '#f8d2cb'; // 연한 빨간색 배경
-                                } else {
-                                    cell.style.backgroundColor = ''; // 원래대로 되돌리기
-                                }
-                            }
-                        }
-                    },
                 });
 
-                new FlexGridContextMenu(this.matreqGrid);
-                this.matreqGrid.downloadFileName = '해당 소요 자재';
+                this.matreqGrid.opts.fileName = '해당 소요 자재';
 
                 //소요량조회
                 $('#btnMatReqSearch').click(function (e) {
@@ -345,7 +302,7 @@
                 let _this = this;
 
                 // 작업지시화면에서 선택된 데이터 중 자재공정투입요청번호가 있는지 확인
-                let jobordItems = _this.grid.selectedItems;
+                let jobordItems = (_this.grid.getChecked().length ? _this.grid.getChecked() : _this.grid.selectedItems);
 
                 // 선택된 작업지시가 없으면?
                 if (jobordItems.length === 0) {
@@ -432,7 +389,7 @@
 
             loadMatReqList() {
                 let _this = this;
-                let items = _this.grid.selectedItems;
+                let items = (_this.grid.getChecked().length ? _this.grid.getChecked() : _this.grid.selectedItems);
                 if (items.length === 0) {
                     return;
                 }
@@ -453,7 +410,7 @@
 
                 let fnsuccess = function (result) {
                     if (result != null) {
-                        _this.matreqGrid.itemsSource = result.data;
+                        _this.matreqGrid.setData(result.data);
                     }
                 };
                 //let url = this.url + '/bom_detail_list'

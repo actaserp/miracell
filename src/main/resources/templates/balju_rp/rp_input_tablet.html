@@ -2718,69 +2718,38 @@
             init() {
                 const _this = this;
 
-                this.grid = new wijmo.grid.FlexGrid('#material-storehouse-grid', {
-                    autoGenerateColumns: false,
-                    selectionMode: wijmo.grid.SelectionMode.Row,
+                this.grid = new EditTable('#material-storehouse-grid', {
                     /* ★ 왼쪽 순번(행 헤더) 칸을 없앤다.
                          정렬·검색을 하면 번호가 그대로 1..n 로 다시 매겨져
                          «4번 건» 같은 말이 화면마다 달라진다. 게다가 태블릿
                          가로폭에서 열 하나가 아깝다. 식별은 품목코드로 한다. */
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    isReadOnly: true,
-                    showMarquee: true,
-                    formatItem: (sender, e) => {
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center'; // 헤더 가운데 정렬
-                        }
-                    },
+                    readOnly: true,
                     columns: [
                         // {binding: 'mio_pk', header: '입고번호', width: 80, align: 'center'},
-                        {binding: 'store_house_name', header: '창고', width: 80, align: 'center'},
-                        {binding: 'inout', header: '입출', width: 60, align: 'center'},
-                        {binding: 'material_type', header: '품목유형', width: 80, align: 'center'},
-                        {binding: 'material_code', header: '품목코드', width: 100, align: 'center'},
-                        {binding: 'material_name', header: '품목명', width: 170, align: 'left'},
-                        {binding: 'unit_name', header: '단위', width: 50, align: 'center'},
-                        {binding: 'InoutDate', header: '입출일', width: 100, align: 'center'},
-                        {binding: 'InoutTime', header: '시간', width: 60, align: 'center'},
-                        {binding: 'potentialInputQty', header: '가입고량', width: 80, align: 'right', format: 'n0'},
-                        {binding: 'InputQty', header: '입고량', width: 80, align: 'right', format: 'n0'},
+                        {key: 'store_house_name', header: '창고', width: 80, align: 'center'},
+                        {key: 'inout', header: '입출', width: 60, align: 'center'},
+                        {key: 'material_type', header: '품목유형', width: 80, align: 'center'},
+                        {key: 'material_code', header: '품목코드', width: 100, align: 'center'},
+                        {key: 'material_name', header: '품목명', width: 170, align: 'left'},
+                        {key: 'unit_name', header: '단위', width: 50, align: 'center'},
+                        {key: 'InoutDate', header: '입출일', width: 100, align: 'center'},
+                        {key: 'InoutTime', header: '시간', width: 60, align: 'center'},
+                        {key: 'potentialInputQty', header: '가입고량', width: 80, align: 'right', format: 'n0'},
+                        {key: 'InputQty', header: '입고량', width: 80, align: 'right', format: 'n0'},
                         // {binding: 'OutputQty', header: '출고량', width: 80, align: 'right', format: 'n0'},
-                        {binding: 'HouseStock', header: '창고재고', width: 80, align: 'right', format: 'n0'},
-                        {binding: 'lot_count', header: '로트개수', width: 80, align: 'center'},
-                        {binding: 'CurrentStock', header: '전체재고', width: 80, align: 'right', format: 'n0'},
-                        {binding: 'Description', header: '비고', width: 150, align: 'left'},
-                        {binding: 'inout_state', header: '입고 상태', width: 100, align: 'center'},
+                        {key: 'HouseStock', header: '창고재고', width: 80, align: 'right', format: 'n0', cellClass: r => r.HouseStock < 0 ? 'et-red' : ''},
+                        {key: 'lot_count', header: '로트개수', width: 80, align: 'center'},
+                        {key: 'CurrentStock', header: '전체재고', width: 80, align: 'right', format: 'n0', cellClass: r => r.CurrentStock < r.SafetyStock ? 'et-red' : ''},
+                        {key: 'Description', header: '비고', width: 150, align: 'left'},
+                        {key: 'inout_state', header: '입고 상태', width: 100, align: 'center'},
                         // {binding: 'state_name', header: '입고검사 결재', width: 100, align: 'center'},
-                        {binding: 'judge_code', header: '입고검사 판정', width: 100, align: 'center'},
-                        {binding: 'lot_use', header: '로트관리유무', width: 100, align: 'center'},
-                        {binding: 'inout_type', header: '구분', width: 100, align: 'center'},
+                        {key: 'judge_code', header: '입고검사 판정', width: 100, align: 'center'},
+                        {key: 'lot_use', header: '로트관리유무', width: 100, align: 'center'},
+                        {key: 'inout_type', header: '구분', width: 100, align: 'center'},
                         // {binding: 'SafetyStock', header: '안전재고', width: 100, align: 'right', format: 'n0'}
-                    ],
-                    itemsSource: new wijmo.collections.CollectionView([]),
-                    itemFormatter: (panel, row, col, cell) => {
-                        if (panel.cellType === wijmo.grid.CellType.Cell) {
-                            const item = panel.rows[row].dataItem;
-                            const column = panel.columns[col];
-
-                            // 창고재고 조건부 스타일링
-                            if (column.binding === 'HouseStock' && item.HouseStock < 0) {
-                                cell.classList.add('redText');
-                            }
-
-                            // 전체재고 조건부 스타일링
-                            if (column.binding === 'CurrentStock' && item.CurrentStock < item.SafetyStock) {
-                                cell.classList.add('redText');
-                            }
-
-                            if (column.binding === 'mio_pk') {
-                                cell.textContent = item.mio_pk?.toString(); // 콤마 제거해서 그대로 출력
-                            }
-                        }
-                    }
+                    ]
                 });
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '자재 입출고 내역';
+                this.grid.opts.fileName = '자재 입출고 내역';
 
                 /* ★ 한 번 탭하면 상세가 열린다 (예전에는 더블클릭/더블탭).
                      장갑 낀 손으로 태블릿에서 두 번 연속 탭을 인식시키는 건
@@ -2793,9 +2762,9 @@
                     if (Date.now() - lastOpenAt < 500) return;
 
                     let ht = _this.grid.hitTest(e);
-                    if (ht.cellType !== wijmo.grid.CellType.Cell) return;
+                    if (ht.cellType !== 'cell') return;
 
-                    let item = _this.grid.rows[ht.row]?.dataItem;
+                    let item = _this.grid.getPageRows()[ht.row];
                     if (!item) return;
 
                     lastOpenAt = Date.now();
@@ -2863,7 +2832,7 @@
 
                 let result = AjaxUtil.getSyncData(this.url + "/read_receipt", data);
                 if (result.data != null) {
-                    _this.grid.itemsSource = new wijmo.collections.CollectionView(result.data);
+                    _this.grid.setData(result.data);
                 }
             }
 
@@ -4735,7 +4704,7 @@
 
             // 저장 직전의 mio_pk 모음. 저장 후 차집합을 내기 위한 것.
             _snapshotMioIds() {
-                const items = (this.grid && this.grid.itemsSource && this.grid.itemsSource.items) || [];
+                const items = (this.grid && this.grid.getView()) || [];
                 const s = new Set();
                 items.forEach(x => s.add(String(x.mio_pk)));
                 return s;
@@ -4776,7 +4745,7 @@
              *          unresolved=true → 검사 대상인데 목록에서 못 찾았다(알려야 함)
              */
             _pickPendingInputs(res, beforeIds) {
-                const items = (this.grid && this.grid.itemsSource && this.grid.itemsSource.items) || [];
+                const items = (this.grid && this.grid.getView()) || [];
 
                 const byId = new Map();
                 items.forEach(x => byId.set(String(x.mio_pk), x));
@@ -4846,7 +4815,7 @@
                     return this._pickPendingInputs(res, beforeIds);
                 }
 
-                const gridItems = (this.grid && this.grid.itemsSource && this.grid.itemsSource.items) || [];
+                const gridItems = (this.grid && this.grid.getView()) || [];
                 const byId = new Map();
                 gridItems.forEach(x => byId.set(String(x.mio_pk), x));
 

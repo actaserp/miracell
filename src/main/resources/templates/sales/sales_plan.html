@@ -319,7 +319,7 @@
         this.planListIndex = 0;
         this.$btnEdit = $('#btnEdit');
         this.$btnAddNew = $('#btnAddNew');
-        this.viewData = new wijmo.collections.CollectionView();
+        this.viewData = [];
         this.init();
       }
 
@@ -342,78 +342,33 @@
       init() {
         let _this = this;
 
-        this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-          selectionMode: wijmo.grid.SelectionMode.Row,
-          headersVisibility: wijmo.grid.HeadersVisibility.Column,
-          allowSorting: wijmo.grid.AllowSorting.MultiColumn,
-          allowMerging: wijmo.grid.AllowMerging.Cells,
-          autoGenerateColumns: false,
-          showMarquee: true,
-          isReadOnly: true,
-          formatItem: (sender, e) => {
-            if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-              e.cell.style.textAlign = 'center';
-            }
-          },
+        this.grid = new EditTable('#theGrid', {
+            footerLabel: '총합',
+          readOnly: true,
           columns: [
-            { binding: 'PlanYear', header: '계획연도', width: 90, align: 'center', allowMerging: true },
-            { binding: 'PlanMonth', header: '계획월', width: 70, align: 'center', allowMerging: true },
-            { binding: 'mat_grp_name', header: '제품그룹', width: 110, align: 'center' },
-            { binding: 'mat_code', header: '품목코드', width: 110, align: 'center' },
-            { binding: 'mat_name', header: '품목명', width: 260, align: 'left' },
-            { binding: 'standard', header: '규격', width: 110, align: 'center' },
-            { binding: 'unit_name', header: '단위', width: 70, align: 'center' },
-            { binding: 'PlanQty', header: '계획수량', width: 110, align: 'right', format: 'n0' },
-            { binding: 'UnitPrice', header: '단가', width: 110, align: 'right', format: 'n0' },
-            { binding: 'PlanAmount', header: '계획금액', width: 140, align: 'right', format: 'n0' },
-            { binding: 'SujuQty', header: '수주수량', width: 110, align: 'right', format: 'n0' },
-            { binding: 'AchieveRate', header: '달성률(%)', width: 100, align: 'right', format: 'n1' },
-            { binding: 'Description', header: '비고', width: '*' }
-          ],
-          itemsSource: this.viewData
+            { key: 'PlanYear', header: '계획연도', width: 90, align: 'center', merge: true },
+            { key: 'PlanMonth', header: '계획월', width: 70, align: 'center', merge: true },
+            { key: 'mat_grp_name', header: '제품그룹', width: 110, align: 'center' },
+            { key: 'mat_code', header: '품목코드', width: 110, align: 'center' },
+            { key: 'mat_name', header: '품목명', width: 260, align: 'left' },
+            { key: 'standard', header: '규격', width: 110, align: 'center' },
+            { key: 'unit_name', header: '단위', width: 70, align: 'center' },
+            { key: 'PlanQty', header: '계획수량', width: 110, align: 'right', format: 'n0', sum: true},
+            { key: 'UnitPrice', header: '단가', width: 110, align: 'right', format: 'n0' },
+            { key: 'PlanAmount', header: '계획금액', width: 140, align: 'right', format: 'n0', sum: true},
+            { key: 'SujuQty', header: '수주수량', width: 110, align: 'right', format: 'n0', sum: true},
+            { key: 'AchieveRate', header: '달성률(%)', width: 100, align: 'right', format: 'n1', cellClass: r => { const v = Number(r.AchieveRate) || 0; return v >= 100 ? 'et-green et-bold' : (v < 50 ? 'et-orange' : ''); }},
+            { key: 'Description', header: '비고', width: '1*' }
+          ]
         });
+        this.grid.setData(this.viewData);
 
         // 달성률 색상 강조
-        this.grid.formatItem.addHandler(function (s, e) {
-          if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-            const col = s.columns[e.col];
-            const item = s.rows[e.row]?.dataItem;
+        // 위즈모 formatItem : 달성률 색 → AchieveRate 칸 cellClass
 
-            e.cell.style.color = '';
-            e.cell.style.fontWeight = '';
 
-            if (!item) return;
 
-            if (col.binding === 'AchieveRate') {
-              const rate = Number(item.AchieveRate) || 0;
-              if (rate >= 100) {
-                e.cell.style.color = '#2b8a3e';
-                e.cell.style.fontWeight = 'bold';
-              } else if (rate < 50) {
-                e.cell.style.color = '#e8590c';
-              }
-            }
-          }
-        });
-
-        // Footer 합계
-        this.grid.columnFooters.rows.push(new wijmo.grid.Row());
-        this.grid.bottomLeftCells.setCellData(0, 0, '총합');
-
-        this.grid.loadedRows.addHandler(() => {
-          const rows = this.grid.rows;
-          const footer = this.grid.columnFooters.rows[0];
-          const getSum = (field) => rows.map(r => +r.dataItem[field] || 0).reduce((a, b) => a + b, 0);
-
-          footer.dataItem = {
-            PlanQty: getSum('PlanQty'),
-            PlanAmount: getSum('PlanAmount'),
-            SujuQty: getSum('SujuQty')
-          };
-        });
-
-        new FlexGridContextMenu(this.grid);
-        this.grid.downloadFileName = '영업계획';
+        this.grid.opts.fileName = '영업계획';
 
         // 더블클릭 → 수정
         this.grid.hostElement.addEventListener('dblclick', function (e) {
@@ -488,10 +443,10 @@
 
         let fnsuccess = function (result) {
           if (result != null) {
-            _this.viewData.sourceCollection = result.data;
+            _this.grid.setData(result.data);
 
             if (window.selectedGridId) {
-              GridUtil.selectRowById(_this.grid, window.selectedGridId);
+              _this.grid.selectById(window.selectedGridId);
               window.selectedGridId = null;
             }
           }
@@ -869,12 +824,7 @@
       }
 
       exportExcel() {
-        wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(this.grid, {
-          includeColumnHeaders: true,
-          includeCellStyles: false,
-        }, (blob) => {
-          wijmo.saveFile(blob, '영업계획.xlsx');
-        });
+        this.grid.exportXlsx('영업계획');
       }
     }
 

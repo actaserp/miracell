@@ -353,76 +353,40 @@
     init() {
      const _this = this;
 
-     this.grid = new wijmo.grid.FlexGrid('#stock-close-grid', {
-      autoGenerateColumns: false,
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.All,
-      isReadOnly: true,
-      showMarquee: true,
-      formatItem: (sender, e) => {
-       if (e.panel.cellType === wijmo.grid.CellType.RowHeader) {
-        e.cell.textContent = (e.row + 1).toString();
-       }
-       if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-        e.cell.style.textAlign = 'center';
-       }
-      },
+     // 위즈모 itemFormatter 대신 : 증감 ≠ 입고 - 출고 → 이력과 집계가 어긋난 것 (마감 값은 mat_in_house 가 진실이라 그대로 두고, 눈에만 띄게)
+     const diffBad = r => Math.abs(((r.InSumQty || 0) - (r.OutSumQty || 0)) - (r.DiffQty || 0)) > 0.0001;
+     this.grid = new EditTable('#stock-close-grid', {
+      readOnly: true,
+      rowNumbers: true,
+      rowCheck: true,   // 위즈모 Selector (마감 취소 선택 일괄)
       columns: [
-       {binding: 'mio_pk', header: '마감번호', width: 80, align: 'center', visible: false},
-       {binding: 'close_no', header: '회차', width: 60, align: 'center'},
-       {binding: 'InoutDate', header: '마감일', width: 100, align: 'center'},
-       {binding: 'store_house_name', header: '창고', width: 90, align: 'center'},
-       {binding: 'material_type', header: '품목유형', width: 90, align: 'center'},
-       {binding: 'material_code', header: '품목코드', width: 110, align: 'center'},
-       {binding: 'material_name', header: '품목명', width: 190, align: 'left'},
-       {binding: 'unit_name', header: '단위', width: 55, align: 'center'},
-       {binding: 'BeginQty', header: '기초재고', width: 85, align: 'right', format: 'n0'},
-       {binding: 'InSumQty', header: '입고', width: 75, align: 'right', format: 'n0'},
-       {binding: 'OutSumQty', header: '출고', width: 75, align: 'right', format: 'n0'},
-       {binding: 'DiffQty', header: '증감', width: 75, align: 'right', format: 'n0'},
-       {binding: 'LastHouseStock', header: '마감재고', width: 90, align: 'right', format: 'n0'},
-       {binding: 'LastStock', header: '전체재고', width: 90, align: 'right', format: 'n0'},
-       {binding: 'lot_count', header: '로트수', width: 65, align: 'center'},
-       {binding: 'actor_name', header: '마감자', width: 85, align: 'center'},
-       {binding: 'created', header: '마감일시', width: 130, align: 'center'},
-       {binding: 'Description', header: '비고', width: '*', align: 'left'}
+       {key: 'mio_pk', header: '마감번호', width: 80, align: 'center', visible: false},
+       {key: 'close_no', header: '회차', width: 60, align: 'center'},
+       {key: 'InoutDate', header: '마감일', width: 100, align: 'center'},
+       {key: 'store_house_name', header: '창고', width: 90, align: 'center'},
+       {key: 'material_type', header: '품목유형', width: 90, align: 'center'},
+       {key: 'material_code', header: '품목코드', width: 110, align: 'center'},
+       {key: 'material_name', header: '품목명', width: 190, align: 'left'},
+       {key: 'unit_name', header: '단위', width: 55, align: 'center'},
+       {key: 'BeginQty', header: '기초재고', width: 85, align: 'right', format: 'n0'},
+       {key: 'InSumQty', header: '입고', width: 75, align: 'right', format: 'n0'},
+       {key: 'OutSumQty', header: '출고', width: 75, align: 'right', format: 'n0'},
+       {key: 'DiffQty', header: '증감', width: 75, align: 'right', format: 'n0', cellClass: r => diffBad(r) ? 'et-bad' : '', render: (v, r) => { const t = v == null ? '' : Number(v).toLocaleString('ko-KR'); return diffBad(r) ? '<span title="이력 합계(' + ((r.InSumQty || 0) - (r.OutSumQty || 0)) + ')와 증감이 다릅니다. 수량 없는 소비 이력이 있을 수 있습니다.">' + t + '</span>' : t; }},
+       {key: 'LastHouseStock', header: '마감재고', width: 90, align: 'right', format: 'n0', cellClass: r => r.LastHouseStock < 0 ? 'et-red' : ''},
+       {key: 'LastStock', header: '전체재고', width: 90, align: 'right', format: 'n0'},
+       {key: 'lot_count', header: '로트수', width: 65, align: 'center'},
+       {key: 'actor_name', header: '마감자', width: 85, align: 'center'},
+       {key: 'created', header: '마감일시', width: 130, align: 'center'},
+       {key: 'Description', header: '비고', width: '1*', align: 'left'}
       ],
-      itemsSource: new wijmo.collections.CollectionView([]),
-      itemFormatter: (panel, row, col, cell) => {
-       if (panel.cellType !== wijmo.grid.CellType.Cell) return;
-
-       const item = panel.rows[row].dataItem;
-       const column = panel.columns[col];
-       if (!item) return;
-
-       if (column.binding === 'LastHouseStock' && item.LastHouseStock < 0) {
-        cell.classList.add('redText');
-       }
-
-       // 증감 ≠ 입고 - 출고 → 이력과 집계가 어긋난 것.
-       // 마감 값은 mat_in_house 가 진실이라 그대로 두고, 눈에만 띄게 한다.
-       if (column.binding === 'DiffQty') {
-        const flow = (item.InSumQty || 0) - (item.OutSumQty || 0);
-        if (Math.abs(flow - (item.DiffQty || 0)) > 0.0001) {
-         cell.classList.add('grid-cell-red');
-         cell.title = '이력 합계(' + flow + ')와 증감이 다릅니다. '
-          + '수량 없는 소비 이력이 있을 수 있습니다.';
-        }
-       }
-
-       if (column.binding === 'mio_pk' || column.binding === 'close_no') {
-        cell.textContent = item[column.binding]?.toString() ?? '';
-       }
-      }
      });
 
-     new FlexGridContextMenu(this.grid);
-     this.grid.downloadFileName = '재고 마감 내역';
+     this.grid.opts.fileName = '재고 마감 내역';
 
      this.grid.hostElement.addEventListener('dblclick', function (e) {
       let ht = _this.grid.hitTest(e);
-      if (ht.cellType === wijmo.grid.CellType.Cell) {
-       let item = _this.grid.rows[ht.row].dataItem;
+      if (ht.cellType === 'cell') {
+       let item = _this.grid.getPageRows()[ht.row];
        if (!item) return;
        window.selectedGridId = item.mio_pk;
        _this.detailPopup(item);
@@ -447,15 +411,14 @@
 
      // ★ SqlRunner.getRows 는 오류 시 null 이다. 빈 배열이 아니다.
      if (result && result.data != null) {
-      _this.grid.itemsSource = new wijmo.collections.CollectionView(result.data);
-      _this.selector = new wijmo.grid.selector.Selector(_this.grid);
+      _this.grid.setData(result.data);
 
       if (window.selectedGridId) {
-       GridUtil.selectRowById(_this.grid, window.selectedGridId, {idField: 'mio_pk'});
+       _this.grid.selectById(window.selectedGridId, 'mio_pk');
        window.selectedGridId = null;
       }
      } else {
-      _this.grid.itemsSource = new wijmo.collections.CollectionView([]);
+      _this.grid.setData([]);
      }
     }
 
@@ -463,9 +426,7 @@
     cancelSelected() {
      let _this = this;
 
-     let items = _this.grid.rows
-     .filter(row => row.isSelected)
-     .map(row => row.dataItem)
+     let items = _this.grid.getChecked()
      .filter(it => !!it);
 
      if (items.length === 0) {
@@ -569,65 +530,35 @@
      $content.find('#closeDate').val(_this.lastDayOfPrevMonth());
 
      /* 대상(미리보기) 그리드 */
-     let previewGrid = new wijmo.grid.FlexGrid($content.find('#close-preview-grid')[0], {
-      autoGenerateColumns: false,
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.All,
-      isReadOnly: true,
+     let previewGrid = new EditTable($content.find('#close-preview-grid')[0], {
+      rowCheck: true,
+      onCheck: () => refreshCnt(),
+      rowClass: r => r.later_close_yn === 'Y' ? 'et-mute' : '',   // 이후 마감 있는 건 흐리게 (위즈모 itemFormatter 대신)
+      readOnly: true,
       columns: [
-       {binding: 'store_house_name', header: '창고', width: 90, align: 'center'},
-       {binding: 'material_type', header: '품목유형', width: 90, align: 'center'},
-       {binding: 'material_code', header: '품목코드', width: 110, align: 'center'},
-       {binding: 'material_name', header: '품목명', width: 200, align: 'left'},
-       {binding: 'unit_name', header: '단위', width: 55, align: 'center'},
-       {binding: 'prev_close_date', header: '직전마감', width: 95, align: 'center'},
-       {binding: 'BeginQty', header: '기초재고', width: 85, align: 'right', format: 'n0'},
-       {binding: 'InSumQty', header: '입고', width: 75, align: 'right', format: 'n0'},
-       {binding: 'OutSumQty', header: '출고', width: 75, align: 'right', format: 'n0'},
-       {binding: 'HouseStock', header: '마감재고', width: 90, align: 'right', format: 'n0'},
-       {binding: 'CurrentStock', header: '전체재고', width: 90, align: 'right', format: 'n0'},
-       {binding: 'lot_count', header: '로트수', width: 65, align: 'center'},
-       {binding: 'closed_yn', header: '상태', width: 85, align: 'center'}
+       {key: 'store_house_name', header: '창고', width: 90, align: 'center'},
+       {key: 'material_type', header: '품목유형', width: 90, align: 'center'},
+       {key: 'material_code', header: '품목코드', width: 110, align: 'center'},
+       {key: 'material_name', header: '품목명', width: 200, align: 'left'},
+       {key: 'unit_name', header: '단위', width: 55, align: 'center'},
+       {key: 'prev_close_date', header: '직전마감', width: 95, align: 'center'},
+       {key: 'BeginQty', header: '기초재고', width: 85, align: 'right', format: 'n0'},
+       {key: 'InSumQty', header: '입고', width: 75, align: 'right', format: 'n0'},
+       {key: 'OutSumQty', header: '출고', width: 75, align: 'right', format: 'n0'},
+       {key: 'HouseStock', header: '마감재고', width: 90, align: 'right', format: 'n0', cellClass: r => r.HouseStock < 0 ? 'et-red' : ''},
+       {key: 'CurrentStock', header: '전체재고', width: 90, align: 'right', format: 'n0'},
+       {key: 'lot_count', header: '로트수', width: 65, align: 'center'},
+       {key: 'closed_yn', header: '상태', width: 85, align: 'center', render: (v, r) => r.later_close_yn === 'Y' ? '<span class="badge-lock" title="이 창고·품목에 더 나중 마감이 있어 이 날짜로는 마감할 수 없습니다.">이후마감</span>' : (r.closed_yn === 'Y' ? '<span class="badge-closed">마감됨</span>' : '<span class="badge-open">미마감</span>'), format: (v, r) => r.later_close_yn === 'Y' ? '이후마감' : (r.closed_yn === 'Y' ? '마감됨' : '미마감')}
       ],
-      itemsSource: new wijmo.collections.CollectionView([]),
-      itemFormatter: (panel, row, col, cell) => {
-       if (panel.cellType !== wijmo.grid.CellType.Cell) return;
-       const item = panel.rows[row].dataItem;
-       const column = panel.columns[col];
-       if (!item) return;
-
-       if (column.binding === 'closed_yn') {
-        if (item.later_close_yn === 'Y') {
-         cell.innerHTML = '<span class="badge-lock">이후마감</span>';
-         cell.title = '이 창고·품목에 더 나중 마감이 있어 이 날짜로는 마감할 수 없습니다.';
-        } else if (item.closed_yn === 'Y') {
-         cell.innerHTML = '<span class="badge-closed">마감됨</span>';
-        } else {
-         cell.innerHTML = '<span class="badge-open">미마감</span>';
-        }
-       }
-       if (column.binding === 'HouseStock' && item.HouseStock < 0) {
-        cell.classList.add('redText');
-       }
-       if (item.later_close_yn === 'Y') {
-        cell.classList.add('grayText');
-       }
-      }
      });
-     new FlexGridContextMenu(previewGrid);
-     previewGrid.downloadFileName = '재고 마감 대상';
+     previewGrid.opts.fileName = '재고 마감 대상';
 
      let refreshCnt = function () {
-      let sel = previewGrid.rows.filter(r => r.isSelected).length;
+      let sel = previewGrid.getChecked().length;
       $content.find('#previewSelCnt').text(sel);
-      $content.find('#previewTotCnt').text(previewGrid.rows.length);
+      $content.find('#previewTotCnt').text(previewGrid.getPageRows().length);
      };
 
-     previewGrid.hostElement.addEventListener('click', function (e) {
-      if (e.target?.type === 'checkbox') {
-       setTimeout(refreshCnt, 0);
-      }
-     });
 
      /* 대상 조회 */
      let fnPreview = function () {
@@ -647,16 +578,11 @@
 
       AjaxUtil.getAsyncData(_this.url + '/preview', data, function (result) {
        let rows = (result && result.data) ? result.data : [];
-       previewGrid.itemsSource = new wijmo.collections.CollectionView(rows);
-       new wijmo.grid.selector.Selector(previewGrid);
+       previewGrid.setData(rows);
 
        // 미마감 건만 기본 체크. 이미 마감된 건은 사용자가 직접 고르게 둔다.
        // 이후 마감이 있는 건은 서버가 어차피 막으므로 체크하지 않는다.
-       previewGrid.rows.forEach(r => {
-        const d = r.dataItem;
-        r.isSelected = !!d && d.closed_yn !== 'Y' && d.later_close_yn !== 'Y';
-       });
-       previewGrid.refresh();
+       previewGrid.setChecked(rows.filter(d => d.closed_yn !== 'Y' && d.later_close_yn !== 'Y'));
        refreshCnt();
 
        let done = rows.filter(r => r.closed_yn === 'Y').length;
@@ -678,9 +604,7 @@
        return false;
       }
 
-      let items = previewGrid.rows
-      .filter(r => r.isSelected)
-      .map(r => r.dataItem)
+      let items = previewGrid.getChecked()
       .filter(it => !!it);
 
       if (items.length === 0) {

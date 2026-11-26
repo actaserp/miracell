@@ -367,7 +367,7 @@
                 this.grid = null;
                 this.$btnEdit = $('#btnEdit');
                 this.$btnAddNew = $('#btnAddNew');
-                this.viewData = new wijmo.collections.CollectionView();
+                this.viewData = [];
                 this.init();
 
             }
@@ -382,41 +382,22 @@
 
             init() {
                 let _this = this;
-                this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-                    selectionMode: wijmo.grid.SelectionMode.Row,
-                    headersVisibility: wijmo.grid.HeadersVisibility.Column,
-                    autoGenerateColumns: false,
-                    showMarquee: true,
-                    isReadOnly: true,
-                    formatItem: (sender, e) => {
-                        const col = e.getColumn();
-                        if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-                            e.cell.style.textAlign = 'center';
-                        }
-                        if (e.panel.cellType === wijmo.grid.CellType.Cell) {
-                            // 날짜 포맷 처리
-                            if (col.binding === 'stdate' || col.binding === 'eddate') {
-                                const raw = e.cell.textContent?.trim();
-                                if (/^\d{8}$/.test(raw)) {
-                                    e.cell.textContent = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
-                                }
-                            }
-                        }
-                    },
+                this.grid = new EditTable('#theGrid', {
+                    readOnly: true,
                     columns: [
-                        {binding: 'stdate', header: '계획 시작일', width: 120, align: 'center'},
-                        {binding: 'eddate', header: '계획 종료일', width: 120, align: 'center'},
-                        {binding: 'description', header: '비고', width: 200},
-                        {binding: 'mat_code', header: '품목 코드', width: 150, align: 'center'},
-                        {binding: 'mat_name', header: '품목', width: 300},
-                        {binding: 'qty', header: '수량', width: 100},
-                        {binding: 'remark', header: '메모', width: 200},
+                        {key: 'stdate', header: '계획 시작일', width: 120, align: 'center', format: v => { const raw = v == null ? '' : String(v).trim(); return /^\d{8}$/.test(raw) ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw; }},
+                        {key: 'eddate', header: '계획 종료일', width: 120, align: 'center', format: v => { const raw = v == null ? '' : String(v).trim(); return /^\d{8}$/.test(raw) ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw; }},
+                        {key: 'description', header: '비고', width: 200},
+                        {key: 'mat_code', header: '품목 코드', width: 150, align: 'center'},
+                        {key: 'mat_name', header: '품목', width: 300},
+                        {key: 'qty', header: '수량', width: 100},
+                        {key: 'remark', header: '메모', width: 200},
                     ],
-                    itemsSource: this.viewData, // 데이터를 설정할 배열
+                     // 데이터를 설정할 배열
                 });
+                this.grid.setData(this.viewData);
 
-                new FlexGridContextMenu(this.grid);
-                this.grid.downloadFileName = '생산 계획 내역';
+                this.grid.opts.fileName = '생산 계획 내역';
 
                 this.grid.hostElement.addEventListener('dblclick', function (e) {
                     let items = _this.grid.selectedItems;
@@ -847,11 +828,11 @@
                 let fnsuccess = function (result) {
                     if (result != null) {
                         console.log('result', result.data);
-                        _this.viewData.sourceCollection = result.data;
+                        _this.grid.setData(result.data);
 
                         if (window.selectedGridId) {
-                            // GridUtil.selectRowById(_this.grid, window.selectedGridId);
-                            GridUtil.selectRowById(_this.grid, window.selectedGridId, {idField: 'mat_code'});
+                            // _this.grid.selectById(window.selectedGridId);
+                            _this.grid.selectById(window.selectedGridId, 'mat_code');
                             window.selectedGridId = null;
                         }
                     }

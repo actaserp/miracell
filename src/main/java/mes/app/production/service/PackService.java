@@ -825,7 +825,10 @@ public class PackService {
                    AND COALESCE(pai._status,'a') = 'a'
                    AND COALESCE(pai."ItemKind",'ck') = 'ck'
                    AND pai."Material_id" IS NOT NULL
-                   AND NOT EXISTS (SELECT 1 FROM bommat bm WHERE bm.mat_id = pai."Material_id")
+                   -- ★ BOM 자재 제외 조건을 뺐다 (2026-11-26).
+                   --   여기 BOM 은 작지 기본 CK(00) 기준이라, 국가 줄에서 다른 차수를 고르면
+                   --   그 줄에선 «BOM 밖» 인 자재가 여기선 BOM 자재로 걸러져 복원되지 않았다.
+                   --   중복은 화면(ckInputs)이 그 줄의 BOM 코드와 겹치는 것을 걸러낸다.
                    AND (CAST(:ckMatId AS integer) IS NULL
                         OR pai."Material_id" <> CAST(:ckMatId AS integer))
             )
@@ -1111,6 +1114,9 @@ public class PackService {
                        AND pa."Qty" > 0 AND pa."CountryCode" <> '-') AS countries
                  , (SELECT to_char(MIN(pa."CkExpDate"),'YYYY-MM-DD') FROM pack_alloc pa
                      WHERE pa."MatProduce_id" = mp.id AND COALESCE(pa._status,'a')='a') AS ck_exp
+                 -- ★ 국가 배분 합계(완제품 예정) — 카드에 「배분 135 / PK 162」로 보여준다
+                 , (SELECT COALESCE(SUM(pa."Qty"),0) FROM pack_alloc pa
+                     WHERE pa."MatProduce_id" = mp.id AND COALESCE(pa._status,'a')='a') AS alloc_qty
                  -- 담아둔 PK (①에서 자동/수동으로 저장된다) ★PK 낱개 단위
                  , COALESCE(pk.pk_qty,0)        AS pk_qty
                  , COALESCE(pk.pk_cnt,0)        AS pk_cnt

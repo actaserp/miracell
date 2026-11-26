@@ -1,6 +1,7 @@
 <html layout:decorate="~{layout_page}">
 <head>
   <style>
+    .et tr.ss-total td { background: #F4F6FA; font-weight: bold; }   /* 합계행 (위즈모 formatItem 대신) */
       .srch-box select { min-width: 120px; }
       #srchYear { width: 100px; }
 
@@ -160,7 +161,7 @@
     constructor() {
      this.url = '/api/sales/sales_summary';
      this.grid = null;
-     this.viewData = new wijmo.collections.CollectionView();
+     this.viewData = [];
      this.months = [];   // 조회 대상 월 목록 ['2026-01', ...]
      this.init();
     }
@@ -191,49 +192,16 @@
     init() {
      const _this = this;
 
-     this.grid = new wijmo.grid.FlexGrid('#theGrid', {
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      allowMerging: wijmo.grid.AllowMerging.ColumnHeaders,
-      showMarquee: true,
-      isReadOnly: true,
-      itemsSource: this.viewData,
+     this.grid = new EditTable('#theGrid', {
+      rowClass: r => r.isTotal ? 'ss-total' : '',   // 위즈모 formatItem : 합계행 바탕 · 굵게
+      readOnly: true,
       columns: []
      });
+     this.grid.setData(this.viewData);
 
-     new FlexGridContextMenu(this.grid);
-     this.grid.downloadFileName = '영업현황집계표';
+     this.grid.opts.fileName = '영업현황집계표';
 
      // 합계행 강조 / 출하율 색상
-     this.grid.formatItem.addHandler(function (s, e) {
-      if (e.panel.cellType === wijmo.grid.CellType.ColumnHeader) {
-       e.cell.style.textAlign = 'center';
-      }
-      if (e.panel.cellType !== wijmo.grid.CellType.Cell) return;
-
-      const item = s.rows[e.row]?.dataItem;
-      if (!item) return;
-      const b = s.columns[e.col].binding;
-
-      // 합계행
-      if (item.isTotal) {
-       e.cell.style.background = '#F4F6FA';
-       e.cell.style.fontWeight = 'bold';
-      }
-
-      // 출하율 — 수주 대비 얼마나 나갔는지
-      if (b === 'ShipRate') {
-       const r = SalesSummaryPage.num(item.ShipRate);
-       e.cell.style.fontWeight = 'bold';
-       e.cell.style.color = r >= 100 ? '#2e9e5b' : (r >= 80 ? '#1f5fbf' : '#c0392b');
-      }
-      // 수주잔량이 남아 있으면 주의색
-      if (b === 'Backlog') {
-       const v = SalesSummaryPage.num(item.Backlog);
-       if (v > 0) e.cell.style.color = '#c0392b';
-      }
-     });
 
      // 더블클릭 → 드릴다운
      this.grid.hostElement.addEventListener('dblclick', function () {
@@ -261,14 +229,14 @@
      const cols = [];
 
      if (groupKind === 'company') {
-      cols.push({ binding: 'CompanyName', header: '판매처', width: 200, align: 'left' });
+      cols.push({ key: 'CompanyName', header: '판매처', width: 200, align: 'left' });
      } else if (groupKind === 'product') {
-      cols.push({ binding: 'product_code', header: '코드', width: 100, align: 'center' });
-      cols.push({ binding: 'product_name', header: '품목', width: 220, align: 'left' });
+      cols.push({ key: 'product_code', header: '코드', width: 100, align: 'center' });
+      cols.push({ key: 'product_name', header: '품목', width: 220, align: 'left' });
      } else if (groupKind === 'group') {
-      cols.push({ binding: 'MaterialGroupName', header: '품목군', width: 200, align: 'left' });
+      cols.push({ key: 'MaterialGroupName', header: '품목군', width: 200, align: 'left' });
      } else {
-      cols.push({ binding: 'MonthLabel', header: '월', width: 120, align: 'center' });
+      cols.push({ key: 'MonthLabel', header: '월', width: 120, align: 'center' });
      }
 
      // 월별 컬럼 (월별 집계일 땐 중복이므로 생략) — 값은 출하실적 기준
@@ -276,24 +244,23 @@
       this.months.forEach(m => {
        const [, mm] = m.split('-');
        cols.push({
-        binding: 'm_' + m.replace('-', ''),
+        key: 'm_' + m.replace('-', ''),
         header: `${Number(mm)}월`,
         width: 100, align: 'right', format: fmt
        });
       });
      }
 
-     cols.push({ binding: 'OrderValue',  header: '수주',      width: 110, align: 'right', format: fmt });
-     cols.push({ binding: 'ActualValue', header: '출하실적',  width: 110, align: 'right', format: fmt });
-     cols.push({ binding: 'Backlog',     header: '수주잔량',  width: 110, align: 'right', format: fmt });
-     cols.push({ binding: 'ShipRate',    header: '출하율(%)', width: 90,  align: 'right', format: 'n1' });
-     cols.push({ binding: 'ShareRate',   header: '구성비(%)', width: 90,  align: 'right', format: 'n1' });
-     cols.push({ binding: 'Description', header: '비고', width: 110 });
+     cols.push({ key: 'OrderValue',  header: '수주',      width: 110, align: 'right', format: fmt });
+     cols.push({ key: 'ActualValue', header: '출하실적',  width: 110, align: 'right', format: fmt });
+     cols.push({ key: 'Backlog',     header: '수주잔량',  width: 110, align: 'right', format: fmt,
+                 cellClass: r => SalesSummaryPage.num(r.Backlog) > 0 ? 'et-red' : '' });   // 수주잔량이 남아 있으면 주의색
+     cols.push({ key: 'ShipRate',    header: '출하율(%)', width: 90,  align: 'right', format: 'n1',
+                 cellClass: r => { const v = SalesSummaryPage.num(r.ShipRate); return 'et-bold ' + (v >= 100 ? 'et-green' : (v >= 80 ? 'et-blue' : 'et-red')); } });   // 출하율
+     cols.push({ key: 'ShareRate',   header: '구성비(%)', width: 90,  align: 'right', format: 'n1' });
+     cols.push({ key: 'Description', header: '비고', width: 110 });
 
-     this.grid.columns.deferUpdate(() => {
-      this.grid.columns.clear();
-      cols.forEach(c => this.grid.columns.push(new wijmo.grid.Column(c)));
-     });
+     this.grid.setColumns(cols);
     }
 
     searchMainData() {
@@ -316,7 +283,7 @@
 
      // 데이터 유무와 무관하게 헤더 먼저 구성
      this.buildColumns();
-     this.viewData.sourceCollection = [];
+     this.grid.setData([]);
      this.updateSummary({});
      $('#gridWrap').addClass('is-empty');
 
@@ -393,7 +360,7 @@
       this.updateSummary({});
      }
 
-     this.viewData.sourceCollection = rows;
+     this.grid.setData(rows);
      $('#gridWrap').toggleClass('is-empty', rows.length === 0);
     }
 
@@ -422,28 +389,23 @@
      const modal = new PopupDraggable(title);
      modal.open({ width: 1200, height: 580, $content });
 
-     const grid = new wijmo.grid.FlexGrid($content.find('#drillGrid')[0], {
-      selectionMode: wijmo.grid.SelectionMode.Row,
-      headersVisibility: wijmo.grid.HeadersVisibility.Column,
-      autoGenerateColumns: false,
-      isReadOnly: true,
+     const grid = new EditTable($content.find('#drillGrid')[0], {
+      readOnly: true,
       columns: [
-       { binding: 'JumunDate',    header: '수주일',   width: 100, align: 'center' },
-       { binding: 'CompanyName',  header: '판매처',   width: 160, align: 'left' },
-       { binding: 'product_code', header: '코드',     width: 100, align: 'center' },
-       { binding: 'product_name', header: '품목',     width: 220, align: 'left' },
-       { binding: 'UnitName',     header: '단위',     width: 60,  align: 'center' },
-       { binding: 'OrderQty',     header: '수주수량', width: 90,  align: 'right', format: 'n2' },
-       { binding: 'ActualQty',    header: '출하수량', width: 90,  align: 'right', format: 'n2' },
-       { binding: 'UnitPrice',    header: '단가',     width: 90,  align: 'right', format: 'n0' },
-       { binding: 'ActualAmount', header: '출하금액', width: 110, align: 'right', format: 'n0' },
-       { binding: 'JumunNumber',  header: '수주번호', width: 130, align: 'center' },
-       { binding: 'Description',  header: '비고', width: '*' }
-      ],
-      itemsSource: []
+       { key: 'JumunDate',    header: '수주일',   width: 100, align: 'center' },
+       { key: 'CompanyName',  header: '판매처',   width: 160, align: 'left' },
+       { key: 'product_code', header: '코드',     width: 100, align: 'center' },
+       { key: 'product_name', header: '품목',     width: 220, align: 'left' },
+       { key: 'UnitName',     header: '단위',     width: 60,  align: 'center' },
+       { key: 'OrderQty',     header: '수주수량', width: 90,  align: 'right', format: 'n2' },
+       { key: 'ActualQty',    header: '출하수량', width: 90,  align: 'right', format: 'n2' },
+       { key: 'UnitPrice',    header: '단가',     width: 90,  align: 'right', format: 'n0' },
+       { key: 'ActualAmount', header: '출하금액', width: 110, align: 'right', format: 'n0' },
+       { key: 'JumunNumber',  header: '수주번호', width: 130, align: 'center' },
+       { key: 'Description',  header: '비고', width: '1*' }
+      ]
      });
-     new FlexGridContextMenu(grid);
-     grid.downloadFileName = '영업현황상세';
+     grid.opts.fileName = '영업현황상세';
 
      AjaxUtil.getAsyncData(this.url + '/drill_list', {
       start: $('#srchStartMonth').val(),
@@ -453,30 +415,26 @@
       company: $('#CompanySearch').val(),
       product: $('#ProductSearch').val()
      }, function (res) {
-      grid.itemsSource = (res && res.data) ? res.data : [];
+      grid.setData((res && res.data) ? res.data : []);
      });
 
      $content.on('click', '#btnDrillExcel', function () {
-      wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(
-       grid, { includeColumnHeaders: true }, '영업현황상세.xlsx'
-      );
+      grid.exportXlsx('영업현황상세');
      });
      $content.on('click', '#modal-close-button', () => modal.close());
     }
 
     exportExcel() {
-     if (!this.viewData.items || !this.viewData.items.length) {
+     if (!this.grid.getView() || !this.grid.getView().length) {
       Alert.alert('', '다운로드할 데이터가 없습니다.');
       return;
      }
-     const name = `영업현황집계표_${$('#srchStartMonth').val()}_${$('#srchEndMonth').val()}.xlsx`;
-     wijmo.grid.xlsx.FlexGridXlsxConverter.saveAsync(
-      this.grid, { includeColumnHeaders: true, includeCellStyles: false }, name
-     );
+     const name = `영업현황집계표_${$('#srchStartMonth').val()}_${$('#srchEndMonth').val()}`;
+     this.grid.exportXlsx(name);
     }
 
     printSummary() {
-     const rows = this.viewData.items || [];
+     const rows = this.grid.getView() || [];
      if (!rows.length) {
       Alert.alert('', '출력할 데이터가 없습니다.');
       return;
