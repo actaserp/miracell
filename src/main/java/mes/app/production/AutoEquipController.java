@@ -89,6 +89,16 @@ public class AutoEquipController {
 		return autoEquipService.link(ids, mpId, userId(auth));
 	}
 
+	/** 완료 직전 자동 매칭 — 최종 시작~종료 시각 안의 미매칭 구간을 이 용기에 붙인다 */
+	@PostMapping("/seg_link_range")
+	public AjaxResult segLinkRange(@RequestParam("mp_id") Integer mpId,
+								   @RequestParam(value = "equipment_id", required = false) Integer equipmentId,
+								   @RequestParam(value = "start_time", required = false) String startTime,
+								   @RequestParam(value = "end_time", required = false) String endTime,
+								   Authentication auth) {
+		return autoEquipService.linkRange(mpId, equipmentId, startTime, endTime, userId(auth));
+	}
+
 	@PostMapping("/seg_unlink")
 	public AjaxResult segUnlink(@RequestParam("seg_id") Integer segId) {
 		return autoEquipService.unlink(segId);

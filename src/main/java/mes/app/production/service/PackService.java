@@ -1716,6 +1716,48 @@ public class PackService {
 		Timestamp prodDate = isBlank(prodDateStr)
 				? now : Timestamp.valueOf(LocalDate.parse(prodDateStr).atStartOfDay());
 
+		/* ★ 같은 로트·같은 완제품으로 이미 열린 「작지 없음」 작지가 있으면 거기에 작업을 붙인다 (2026-11-26).
+		     예전엔 대기 카드에서 고를 때마다 작지가 새로 생겨, 같은 로트가 카드 여러 장으로 갈리고
+		     카드마다 「계획 216 · 잔여 204」 처럼 로트 하나를 두 번 계산했다. */
+		if (resolved.size() == 1) {
+			Integer lotId0 = toInt(resolved.get(0).get("mat_lot_id"));
+			for (Map<String, Object> ex : this.sqlRunner.getRows("""
+                SELECT jr.id AS jr_id
+                  FROM job_res jr
+                  JOIN job_res hdr ON hdr.id = jr."Parent_id" AND COALESCE(hdr."SourceTableName",'') = 'pack'
+                 WHERE hdr."Material_id" = :prod
+                   AND COALESCE(jr."State",'') <> 'canceled'
+                   -- ★ 완료된 작지도 다시 연다 — 같은 로트는 작지 한 장에 쌓는다
+                 ORDER BY jr.id
+                """, new MapSqlParameterSource().addValue("prod", productMatId))) {
+				Integer exJr = toInt(ex.get("jr_id"));
+				if (!getOriginPkLotIds(exJr).contains(lotId0)) continue;
+
+				JobRes jr0 = this.jobResRepository.getJobResById(exJr);
+				MaterialProduce mp0 = createSessionMp(jr0, productMatId, equipmentId, workerId, user, spjangcd);
+				this.workMemberService.save(WorkMemberService.SRC_MAT_PRODUCE,
+						mp0.getId(), workerId, memberIds, user, spjangcd);
+				startEquRun(jr0, equipmentId, workerId, user, spjangcd);
+				for (Map<String, Object> lot : resolved)
+					insertAllocItem(null, mp0.getId(), toInt(lot.get("mat_id")), toFloat(lot.get("_qty")),
+							toInt(lot.get("mat_lot_id")), "N", "pk", spjangcd, user);
+				// 완료됐던 작지면 다시 열리고, 지시량이 담은 만큼 늘어난다
+				recalcJobRes(jr0, user);
+
+				Map<String, Object> d0 = new HashMap<>();
+				d0.put("mp_id",      mp0.getId());
+				d0.put("jr_pk",      jr0.getId());
+				d0.put("header_id",  jr0.getParentId());
+				d0.put("lot_number", mp0.getLotNumber());
+				d0.put("units",      pkUnits);
+				d0.put("pk_qty",     pkSum);
+				d0.put("pk_per",     pkPer);
+				d0.put("reused",     true);
+				result.data = d0;
+				return result;
+			}
+		}
+
 		Material product = this.materialRepository.getMaterialById(productMatId);
 		Integer wcId = getPackWorkCenterId();
 		if (wcId == null) return fail(result, "포장 워크센터(bsc05)가 없습니다.");
@@ -4143,6 +4185,40 @@ public class PackService {
 
 		float orderQty = jr.getOrderQty() == null ? 0f : jr.getOrderQty();
 		boolean allDone = toFloat(sum.get("unfinished")) == 0;
+
+		/* ★ 작지 없이(대기 카드에서) 시작한 작지 = 현장이 «지금 포장하는 만큼» 이 곧 지시다 (2026-11-26).
+		     로트 전체(216)를 지시한 게 아니므로 지시량은 「작업들에 담은 만큼」으로 맞춘다.
+		       완료된 작업   → 실적(양품+불량)
+		       진행 중 작업  → 담은 PK ÷ 완제품 1개당 PK
+		     그래서 24개 포장하고 끝나면 「계획 24 · 완료 24」로 완료가 되고,
+		     남은 PK 는 대기 카드에만 남는다. 같은 로트를 다시 고르면 이 작지에 작업이 붙고
+		     지시량이 그만큼 늘어난다(작지는 로트당 한 장). */
+		boolean noJob = false;
+		if (jr.getParentId() != null) {
+			Map<String, Object> h = this.sqlRunner.getRow(
+					"SELECT COALESCE(\"SourceTableName\",'') AS src, \"Material_id\" AS mid FROM job_res WHERE id = :hid",
+					new MapSqlParameterSource().addValue("hid", jr.getParentId()));
+			noJob = h != null && "pack".equals(str(h.get("src")));
+			if (noJob && sessCnt > 0) {
+				float pkPer = getKitSpec(toInt(h.get("mid")), jr.getSpjangcd()).get("pk_per");
+				if (pkPer <= 0) pkPer = 1f;
+				Map<String, Object> q = this.sqlRunner.getRow("""
+                    SELECT COALESCE(SUM(CASE WHEN mp."State" = 'finished'
+                                             THEN COALESCE(mp."GoodQty",0) + COALESCE(mp."DefectQty",0)
+                                             ELSE COALESCE(pk.q,0) / CAST(:per AS numeric) END),0) AS plan
+                      FROM mat_produce mp
+                      LEFT JOIN LATERAL (
+                          SELECT SUM(pai."Qty") AS q FROM pack_alloc_item pai
+                           WHERE pai."MatProduce_id" = mp.id AND COALESCE(pai._status,'a')='a'
+                             AND COALESCE(pai."ItemKind",'ck') = 'pk') pk ON true
+                     WHERE mp."JobResponse_id" = :jrId AND COALESCE(mp._status,'a')='a'
+                       AND COALESCE(mp."LastProcessYN",'Y') = 'Y'
+                    """, new MapSqlParameterSource().addValue("jrId", jr.getId()).addValue("per", pkPer));
+				float plan = q == null ? 0f : toFloat(q.get("plan"));
+				if (plan > 0) { orderQty = plan; jr.setOrderQty(plan); }
+			}
+		}
+
 		boolean met = sessCnt > 0 && allDone && orderQty > 0 && (good + defect) >= orderQty;
 
 		if (met) {
@@ -4166,6 +4242,7 @@ public class PackService {
 			if (hdr != null) {
 				hdr.setGoodQty(good);
 				hdr.setDefectQty(defect);
+				if (noJob) hdr.setOrderQty(jr.getOrderQty());
 				hdr.setState(jr.getState());
 				hdr.setEndTime("finished".equals(jr.getState()) ? DateUtil.getNowTimeStamp() : null);
 				if (sessCnt == 0) hdr.setStartTime(null);

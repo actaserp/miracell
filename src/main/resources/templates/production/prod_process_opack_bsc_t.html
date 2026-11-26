@@ -1405,8 +1405,10 @@
         jrPk: r.id,
         id: r.order_num || ('JR-' + r.id),
         odate: String(r.prod_date || '').slice(0, 10),
-        st: mapOrderState(r.state),
-        stLabel: r.job_state || '',
+        /* ★ 진행 중인 작업이 하나도 없고 일부만 끝난 작지는 「생산중」이 아니라 「일부 완료」 (2026-11-26, 진행현황 모니터링과 같은 이름).
+             잔여가 남아 다시 손대기를 기다리는 상태다. 필터도 «대기» 쪽으로 간다. */
+        st: (r.state === 'working' && num(r.working_cnt) === 0 && num(r.sess_cnt) > 0) ? 'wait' : mapOrderState(r.state),
+        stLabel: (r.state === 'working' && num(r.working_cnt) === 0 && num(r.sess_cnt) > 0) ? '일부 완료' : (r.job_state || ''),
         name: r.mat_name || '-',
         lotNo: r.lot_no || '',
         code: r.mat_code || '',
@@ -1518,7 +1520,7 @@
               '<div class="blk"><span class="lab">완료</span><span class="val">' + orderDonePk(o) + '</span></div>' +
               '<div class="blk"><span class="lab">잔여</span><span class="val"' +
               (orderRemainPk(o) > 0 ? ' style="color:var(--teal-d)"' : '') + '>' + orderRemainPk(o) + '</span></div>' +
-              '<div class="prog"><span class="lab">' + (o.st === 'wait' ? '미시작' : '진행 ' + pct + '%') + '</span>' +
+              '<div class="prog"><span class="lab">' + (o.st === 'wait' && !o.done ? '미시작' : '진행 ' + pct + '%') + '</span>' +
               '<div class="bar"><i style="width:' + pct + '%"></i></div></div></div>' +
               /* ★ 단위와 «완제품 몇 개분» 을 한 줄로 남긴다.
           숫자만 바꾸면 작업자는 이 150 이 낱개인지 완제품인지 알 수 없고,

@@ -1110,12 +1110,35 @@
                 flash('담기 정보가 없습니다. 다시 담아주세요');
                 return;
             }
+            /* ★ 완료 직전 자동 매칭 (2026-11-26) — 최종 시작~종료 시각 안에서 이 설비가 돈
+                 미매칭 구간을 이 용기에 붙이고, 붙은 구간 합계를 수량으로 쓴다.
+                 자동화 설비가 아니거나 구간이 없으면 아무것도 바꾸지 않고 그대로 완료한다. */
+            var endStr = it.end || (baseDay() + ' ' + hhmm());
+            if (curC && curC.equip_id && typeof AjaxUtil !== 'undefined' && AjaxUtil.postAsyncData) {
+                AjaxUtil.postAsyncData('/api/production/auto/seg_link_range', {
+                    mp_id: it.mp_id, equipment_id: curC.equip_id,
+                    start_time: it.start || '', end_time: endStr
+                }, function (r) {
+                    var d = (r && r.data) || {};
+                    if (Number(d.qty) > 0) {
+                        it.qty = Number(d.qty);
+                        if (d.def_qty != null) it.defQty = Number(d.def_qty);
+                    }
+                    if (Number(d.linked_cnt) > 0) flash('장비 구간 ' + d.linked_cnt + '개 자동 연결 · ' + it.qty + 'EA');
+                    finishVesselNow(it, endStr);
+                });
+                return;
+            }
+            finishVesselNow(it, endStr);
+        }
+
+        function finishVesselNow(it, endStr) {
             apiPost('/item_finish', {
                 mp_id: it.mp_id,
                 good_qty: it.qty,
                 defect_qty: it.defQty || 0,
                 start_time: it.start || '',
-                end_time: it.end || (baseDay() + ' ' + hhmm()),
+                end_time: endStr,
                 bom_json: JSON.stringify(it.bom.map(b => ({matId: b.mat_id, qty: bomQ(b, it.qty),
                     /* 작업자가 직접 고친 줄인지. 서버가 초안에 함께 담아,
                        완료취소 후에도 고친 줄만 잠기고 나머지는 per×수량 자동계산이 살아난다. */

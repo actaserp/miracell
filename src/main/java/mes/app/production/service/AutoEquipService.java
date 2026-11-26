@@ -547,6 +547,57 @@ public class AutoEquipService {
 	}
 
 	/**
+	 * ★ 완료 직전 자동 매칭 (2026-11-26).
+	 *   용기의 «최종» 시작~종료 시각 안에서 그 설비가 돈 미매칭 구간을 전부 이 용기에 붙인다.
+	 *   PLC 설비는 한 번에 한 가지만 만들므로 시각만으로 주인이 하나로 정해진다.
+	 *   완료 시점에 붙이는 이유 — 작업자가 시작·종료 시각을 고친 뒤의 값을 기준으로 해야
+	 *   당겨 잡은 시각 앞쪽 구간도 빠지지 않는다.
+	 *   구간이 시각 경계에 걸치면 «시작 시각이 범위 안» 인 구간만 붙인다(가동중 구간 제외).
+	 */
+	@Transactional
+	public AjaxResult linkRange(Integer mpId, Integer equipmentId, String startStr, String endStr, Integer userId) {
+		AjaxResult r = new AjaxResult();
+		r.success = true;
+		Map<String, Object> mp = sqlRunner.getRow("""
+                SELECT id, "State" AS st, COALESCE(_status,'a') AS s2, "Equipment_id" AS eq
+                     , to_char("StartTime",'YYYY-MM-DD HH24:MI:SS') AS st_time
+                  FROM mat_produce WHERE id = :mp
+                """, p().addValue("mp", mpId));
+		if (mp == null || !"a".equals(mp.get("s2")) || "finished".equals(mp.get("st"))) { r.data = new HashMap<>(); return r; }
+		Integer eq = equipmentId != null ? equipmentId : toInt(mp.get("eq"));
+		if (eq == null) { r.data = mpSummary(mpId); return r; }
+		String from = (startStr != null && !startStr.isBlank()) ? startStr : (String) mp.get("st_time");
+		if (from == null || from.isBlank()) { r.data = mpSummary(mpId); return r; }
+		String to = (endStr != null && !endStr.isBlank()) ? endStr : null;
+
+		List<Map<String, Object>> segs = nz(sqlRunner.getRows("""
+                SELECT s.id
+                  FROM equ_auto_seg s
+                  LEFT JOIN mat_produce m2 ON m2.id = s.mat_produce_id
+                 WHERE s.equipment_id = :eq
+                   AND s.state <> 'open'
+                   AND (s.mat_produce_id IS NULL OR m2.id IS NULL OR COALESCE(m2._status,'a') <> 'a')
+                   -- ★ 시작은 «그날 0시» 부터 본다. 작업자가 시작을 늦게 누르면 앞쪽 구간이 빠지기 때문.
+                   --   같은 날 먼저 끝난 용기는 이미 자기 구간을 가져갔으므로 남는 건 이 용기 것이다.
+                   AND s.start_time >= date_trunc('day', CAST(:from AS timestamp))
+                   AND (CAST(:to AS varchar) IS NULL OR s.start_time < CAST(CAST(:to AS varchar) AS timestamp) + interval '1 minute')  -- 화면 시각은 분 단위
+                """, p().addValue("eq", eq).addValue("from", from).addValue("to", to)));
+		if (segs.isEmpty()) { r.data = mpSummary(mpId); return r; }
+		List<Integer> ids = new ArrayList<>();
+		for (Map<String, Object> x : segs) ids.add(toInt(x.get("id")));
+		sqlRunner.execute("""
+                UPDATE equ_auto_seg
+                   SET mat_produce_id = :mp, linked_at = now(), linker_id = :u, _modified = now()
+                 WHERE id IN (:ids)
+                """, p().addValue("mp", mpId).addValue("u", userId).addValue("ids", ids));
+		recalcMp(mpId);
+		Map<String, Object> d = mpSummary(mpId);
+		d.put("linked_cnt", ids.size());
+		r.data = d;
+		return r;
+	}
+
+	/**
 	 * 구간 일부만 붙이기 — 「이 용기에 N개」.
 	 * 사람이 시각을 입력하지 않는다. 장비 카운트를 처음부터 더해 가다가 N 에 닿은
 	 * 시각에서 구간을 자르고, 앞부분만 붙인다. 나머지는 미매칭 구간으로 남는다.
