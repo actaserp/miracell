@@ -495,7 +495,10 @@
 
     @media (max-width:680px){.qgrid{grid-template-columns:1fr}.sess{flex-wrap:wrap}}
     @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
-  </style>
+  
+    /* ★ 아래로 스크롤해도 「선택 포장 작업 생성」을 누를 수 있게 조회줄을 위에 붙여 둔다 (2026-11-26 현장 요청) */
+    .searchbar{position:sticky;top:0;z-index:20}
+</style>
 
   <div class="ms-wash-root">
     <div class="app">
@@ -4335,7 +4338,12 @@
         var held = (curS.pkLots || []).map(function (x) {
           return String(x.matLotId);
         });
+        /* ★ 대기 카드에서 로트를 골라 만든 작지는 그 로트로만 포장한다 (2026-11-26 현장 요청).
+             서버가 내려준 «원래 로트» 가 있으면 그 로트(와 이미 담긴 로트)만 보여준다. */
+        var origin = ((curDetail && curDetail.origin_pk_lot_ids) || []).map(String);
         pkOpts = opts.filter(function (l) {
+          if (origin.length && origin.indexOf(String(l.matLotId)) < 0 && held.indexOf(String(l.matLotId)) < 0)
+            return false;
           return l.avail > 0 || (matId && l.matId === matId) || held.indexOf(String(l.matLotId)) >= 0;
         });
         pkPick = (curS.pkLots || []).map(function (l) {
@@ -5513,14 +5521,17 @@
           return Object.keys(pkIds).every(function (k) { return p.pkMatIds.indexOf(k) >= 0; });
         });
         var noMatch = hasInfo && !cands.length;
-        if (!cands.length) cands = withCk;
+        // ★ 맞는 완제품이 없으면 엉뚱한 완제품을 기본값으로 띄우지 않는다 — 비워 두고 생성을 막는다
+        //   (예전엔 전체 목록의 첫 번째가 선택돼, 그대로 누르면 BOM 에 없는 PK 로 작지가 생겼다)
+        if (noMatch) cands = [];
+        else if (!cands.length) cands = withCk;
         // ★ 맞는 완제품이 하나면 그것으로 고정(1:1), 여러 개면 그 안에서만 고른다
         document.getElementById('startProd').disabled = !noMatch && hasInfo && cands.length === 1;
         document.getElementById('startProd').innerHTML = cands.length
                 ? cands.map(function (p) {
                   return '<option value="' + p.matId + '">' + esc(p.name) + ' (' + esc(p.code) + ')</option>';
                 }).join('')
-                : '<option value="">CK 반제품이 등록된 완제품이 없습니다</option>';
+                : '<option value="">' + (noMatch ? '이 PK 가 들어간 완제품 BOM 이 없습니다' : 'CK 반제품이 등록된 완제품이 없습니다') + '</option>';
         document.getElementById('startProdNote').textContent =
                 'PK ' + sel.length + '개 로트 · ' + qty + ' EA' + (lot0 ? ' · ' + lot0.name : '') +
                 (noMatch ? ' — ⚠ 이 PK 가 BOM 에 들어간 완제품이 없습니다. 완제품 BOM 을 확인하세요'

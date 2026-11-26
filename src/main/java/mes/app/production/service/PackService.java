@@ -1226,6 +1226,7 @@ public class PackService {
 		}
 		data.put("session", session);
 
+		data.put("origin_pk_lot_ids", getOriginPkLotIds(session == null ? null : toInt(session.get("jr_pk"))));
 		data.put("pk_lots", this.sqlRunner.getRows("""
             SELECT pai.id, pai."MatLot_id" AS mat_lot_id, pai."Qty" AS qty
                  , ml."LotNumber" AS lot_no, ml."MakerLotNo" AS udi_lot
@@ -1461,6 +1462,31 @@ public class PackService {
 	 *      remainOrderQty 가 진행 세션의 PK 합계를 완제품으로 환산할 때 같은 값을 쓴다.
 	 *      순서를 바꾸면 잔여가 배수만큼 빨리 소진돼 두 번째 세션이 PK 를 못 잡는다.
 	 */
+	/**
+	 * 작지 없이(대기 카드에서 로트를 골라) 시작한 작지의 «원래 로트».
+	 *   = 그 작지의 첫 세션이 담은 PK 로트. 작지가 수주/자재재고로 낸 것이면 빈 집합(제한 없음).
+	 */
+	public Set<Integer> getOriginPkLotIds(Integer jrId) {
+		Set<Integer> out = new LinkedHashSet<>();
+		if (jrId == null) return out;
+		for (Map<String, Object> r : this.sqlRunner.getRows("""
+            SELECT DISTINCT pai."MatLot_id" AS lot_id
+              FROM job_res jr
+              JOIN job_res hdr ON hdr.id = jr."Parent_id" AND COALESCE(hdr."SourceTableName",'') = 'pack'
+              JOIN pack_alloc_item pai ON COALESCE(pai._status,'a') = 'a'
+                                      AND COALESCE(pai."ItemKind",'ck') = 'pk'
+                                      AND pai."MatProduce_id" = (
+                     SELECT MIN(mp.id) FROM mat_produce mp
+                      WHERE mp."JobResponse_id" = jr.id AND COALESCE(mp._status,'a') = 'a'
+                        AND COALESCE(mp."LastProcessYN",'Y') = 'Y')
+             WHERE jr.id = :jrId AND pai."MatLot_id" IS NOT NULL
+            """, new MapSqlParameterSource().addValue("jrId", jrId))) {
+			Integer v = toInt(r.get("lot_id"));
+			if (v != null) out.add(v);
+		}
+		return out;
+	}
+
 	private Map<String, Object> autoAssignPkLots(MaterialProduce mp, JobRes jr,
 												 User user, String spjangcd) {
 		Map<String, Object> out = new HashMap<>();
@@ -1489,6 +1515,16 @@ public class PackService {
 
 		List<Map<String, Object>> lots =
 				getSterilizedLots("pk", pkMatId, null, spjangcd, mp.getId(), false);
+
+		/* ★ 작지 없이(대기 카드에서) 시작한 작지는 «그 로트로 포장하라» 는 뜻이다 (2026-11-26 현장 요청).
+		     작업을 추가해도 FIFO 로 다른 로트를 끌어오지 않고, 처음 고른 로트 안에서만 잡는다. */
+		Set<Integer> origin = getOriginPkLotIds(jr.getId());
+		if (!origin.isEmpty()) {
+			List<Map<String, Object>> only = new ArrayList<>();
+			for (Map<String, Object> l : lots)
+				if (origin.contains(toInt(l.get("mat_lot_id")))) only.add(l);
+			lots = only;
+		}
 
 		float assigned = 0f;
 		int cnt = 0;
