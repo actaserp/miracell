@@ -2210,7 +2210,7 @@
       /* 국가별 CK 투입자재.
        ★ 「자체재고 투입」은 mat_id = CK 반제품 품목인 한 줄로 저장된다.
          mode 컬럼을 따로 두지 않고 그 줄의 존재로 방식을 복원한다. */
-      var srvQty = {}, srvLot = {}, mode = {}, stock = {};
+      var srvQty = {}, srvLot = {}, mode = {}, stock = {}, split = {}, firstQ = {};
       ((curDetail && curDetail.items) || []).forEach(function (it) {
         if (allCkMatIds()[String(it.mat_id)]) {
           mode[it.country] = 'stock';
@@ -2222,11 +2222,20 @@
         })[0];
         var code = m ? m.code : it.mat_code;
         var key = it.country + '|' + code;
+        // ★ 필터백은 로트를 나눠 담을 수 있다 — 같은 자재가 여러 줄이면 합치고 로트별 수량을 남긴다
+        if (srvQty[key] != null && it.lot_no) {
+          srvQty[key] += num(it.qty);
+          if (!split[key]) split[key] = [{lot: srvLot[key], qty: firstQ[key]}];
+          split[key].push({lot: it.lot_no, qty: num(it.qty)});
+          return;
+        }
         srvQty[key] = num(it.qty);
+        firstQ[key] = num(it.qty);
         if (it.lot_no) srvLot[key] = it.lot_no;
       });
       curS.ckQty = srvQty;
       curS.ckLotSel = srvLot;
+      curS.ckLotSplit = split;
       curS.ckMode = mode;
       curS.ckStock = stock;
 
@@ -2690,6 +2699,12 @@
       if (curS.ckQty) delete curS.ckQty[key];
     }
 
+    /** 필터백을 여러 로트로 나눠 담았으면 [{lot, qty}] (2개 이상일 때만) */
+    function ckSplitOf(key) {
+      var sp = curS && curS.ckLotSplit && curS.ckLotSplit[key];
+      return (sp && sp.length > 1) ? sp : null;
+    }
+
     function ckLotOf(key) {
       return (curS.ckLotSel && curS.ckLotSel[key]) || null;
     }
@@ -3070,7 +3085,12 @@
 
         var fbInfo = '';
         if (isFB) {
-          fbInfo = selLot
+          var spl = ckSplitOf(key);
+          fbInfo = spl
+                  ? ' · <b style="color:var(--green)">로트 ' + spl.map(function (x) {
+                      return esc(udiTxt(bagLotOf(x.lot) || {lot: x.lot})) + ' ' + x.qty;
+                    }).join(' · ') + '</b> <span style="font-size:11px;color:var(--ink-2);font-weight:800">(나눠 담기)</span>'
+                  : selLot
                   ? ' · <b style="color:var(--green)">로트 ' + esc(udiTxt(bagLotOf(selLot) || {lot: selLot})) + '</b>' +
                   (autoPick ? ' <span style="font-size:11px;color:var(--teal-d);font-weight:800">(선입선출 자동)</span>'
                           : ' <span style="font-size:11px;color:var(--ink-2);font-weight:800">(수동)</span>')
@@ -3095,6 +3115,16 @@
         var fbLot = (isFB && selLot) ? bagLotOf(selLot) : null;
         var showName = (fbLot && fbLot.name) ? fbLot.name : m.name;
         var showCode = (fbLot && fbLot.code) ? fbLot.code : m.code;
+        // ★ 나눠 담은 로트가 서로 다른 품목(M1002 · M1003)이면 둘 다 보여준다
+        var spx = isFB ? ckSplitOf(key) : null;
+        if (spx) {
+          var nm = [], cd = [];
+          spx.forEach(function (x) {
+            var l = bagLotOf(x.lot);
+            if (l && nm.indexOf(l.name) < 0) { nm.push(l.name); cd.push(l.code); }
+          });
+          if (nm.length) { showName = nm.join(' + '); showCode = cd.join(' + '); }
+        }
 
         var stock, detail = '';
         if (isFB) {
@@ -3784,6 +3814,29 @@
           var m = list[j], key = ckKey(a.country, m.code), q = ckQtyByKey(key);
           if (q <= 0) continue;
           var it = {mat_id: m.matId, qty: q};
+          var sp = ckSplitOf(key);
+          if (m.sterileLot && sp) {
+            // ★ 로트를 나눠 담은 필터백 — 로트마다 한 줄
+            var spSum = sp.reduce(function (t, x) { return t + x.qty; }, 0);
+            if (strict && spSum !== q) {
+              ckOpenMap[ckOpenKey(a.country)] = true;
+              error = m.name + ' — 로트별 수량 합계 ' + spSum + ' 와 투입수량 ' + q +
+                      ' 이 다릅니다. 「멸균로트 변경」에서 다시 나눠 주세요';
+              break;
+            }
+            for (var si = 0; si < sp.length; si++) {
+              var sl2 = bagLotOf(sp[si].lot);
+              if (!sl2) { if (strict) { error = m.name + ' — 로트 ' + sp[si].lot + ' 를 사용할 수 없습니다'; break; } continue; }
+              if (strict && sp[si].qty > sl2.avail) {
+                ckOpenMap[ckOpenKey(a.country)] = true;
+                error = m.name + ' — ' + udiTxt(sl2) + ' 가용 부족 (입력 ' + sp[si].qty + ' / 가용 ' + sl2.avail + ')';
+                break;
+              }
+              row.items.push({mat_id: sl2.matId, qty: sp[si].qty, mat_lot_id: sl2.matLotId});
+            }
+            if (error) break;
+            continue;
+          }
           if (m.sterileLot) {
             var lotNo = ckLotOf(key) || fifoBagLot();
             if (!lotNo) {
@@ -4728,10 +4781,11 @@
       scheduleAllocSave();
     }
 
-    /* ── 필터백 멸균로트 선택 — 첫 행(가장 먼저 멸균된 로트)이 기본값 = 선입선출 ── */
+    /* ── 필터백 멸균로트 선택 — 로트마다 수량을 넣고 「저장」 (2026-11-30 현장 요청)
+         한 로트로 다 못 채우면 여러 로트에 나눠 담는다. 첫 행 = 가장 먼저 멸균된 로트(선입선출). */
     function openBagSheet(key) {
       loadBagLots(curS.mpId, function () {
-        var first = fifoBagLot(), cur = ckLotOf(key) || first;
+        var first = fifoBagLot(), need = ckQtyByKey(key);
         document.getElementById('lotTitle').textContent = '필터백 · 멸균 완료 로트';
         var box = document.getElementById('lotList');
         if (!FILTERBAG_LOTS.length) {
@@ -4740,24 +4794,86 @@
           showMask('lotMask');
           return;
         }
-        box.innerHTML = FILTERBAG_LOTS.map(function (l) {
-          var tag = (l.lot === first) ? '선입선출' : '멸균필';
-          return '<div class="lotopt ' + (l.lot === cur ? 'sel' : '') + '" data-baglot="' + esc(l.lot) + '">' +
-                  '<div style="flex:1;min-width:0"><span class="ln">' + esc(udiTxt(l)) + '</span>' +
-                  '<div class="meta">' + esc(l.name) + ' · 가용 ' + l.avail + ' EA' +
-                  (l.sterilDate ? ' · 멸균 ' + l.sterilDate : '') + '</div></div>' +
-                  '<span class="done-tag"' + (l.lot === first ? ' style="background:var(--teal);color:#fff"' : '') + '>' +
-                  tag + '</span></div>';
-        }).join('');
+        // 지금 담긴 값 — 나눠 담기 > 단일 로트(필요수량 전부) > 선입선출
+        var cur = {};
+        var sp = ckSplitOf(key);
+        if (sp) sp.forEach(function (x) { cur[x.lot] = x.qty; });
+        else {
+          // 한 로트로 모자라면 그 로트 가용만큼 넣고 나머지는 선입선출 순으로 채워 보여준다
+          var left = need, l0 = bagLotOf(ckLotOf(key) || first);
+          if (l0) { cur[l0.lot] = Math.min(l0.avail, left); left -= cur[l0.lot]; }
+          FILTERBAG_LOTS.forEach(function (l) {
+            if (left <= 0 || cur[l.lot]) return;
+            var t = Math.min(l.avail, left);
+            if (t > 0) { cur[l.lot] = t; left -= t; }
+          });
+        }
+
+        box.innerHTML = '<div class="bc-sub" style="margin:0 2px 10px">필요 <b>' + need + '</b> EA · ' +
+                '로트별 수량을 넣고 저장하세요 · 입력 합계 <b id="bagSum">0</b></div>' +
+                FILTERBAG_LOTS.map(function (l) {
+                  var tag = (l.lot === first) ? '선입선출' : '멸균필';
+                  var v = cur[l.lot] || 0;
+                  return '<div class="lotopt ' + (v > 0 ? 'sel' : '') + '" style="align-items:center">' +
+                          '<div style="flex:1;min-width:0"><span class="ln">' + esc(udiTxt(l)) + '</span>' +
+                          '<div class="meta">' + esc(l.name) + ' · 가용 ' + l.avail + ' EA' +
+                          (l.sterilDate ? ' · 멸균 ' + l.sterilDate : '') +
+                          ' <span class="done-tag"' + (l.lot === first ? ' style="background:var(--teal);color:#fff"' : '') + '>' + tag + '</span></div></div>' +
+                          '<input type="number" inputmode="numeric" min="0" max="' + l.avail + '" class="ctry-in" ' +
+                          'data-baglotq="' + esc(l.lot) + '" value="' + (v || '') + '" placeholder="0" ' +
+                          'style="width:96px;text-align:right;font-size:18px;font-weight:800;min-height:48px"/></div>';
+                }).join('') +
+                '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">' +
+                '<button class="btn ghost" id="bagFifo" style="min-height:48px">선입선출로 채우기</button>' +
+                '<button class="btn primary" id="bagSave" style="min-height:48px">저장</button></div>';
+
+        function sumNow() {
+          var t = 0;
+          box.querySelectorAll('[data-baglotq]').forEach(function (i) { t += Math.max(0, parseInt(i.value, 10) || 0); });
+          var el = document.getElementById('bagSum');
+          if (el) { el.textContent = t; el.style.color = (t === need) ? 'var(--green)' : 'var(--amber)'; }
+          return t;
+        }
+        sumNow();
+        box.oninput = function (e) {
+          var i = e.target.closest('[data-baglotq]');
+          if (!i) return;
+          var l = bagLotOf(i.dataset.baglotq), v = parseInt(i.value, 10) || 0;
+          if (l && v > l.avail) i.value = l.avail;
+          i.closest('.lotopt').classList.toggle('sel', (parseInt(i.value, 10) || 0) > 0);
+          sumNow();
+        };
         box.onclick = function (e) {
-          var o = e.target.closest('[data-baglot]');
-          if (!o) return;
+          if (e.target.id === 'bagFifo') {
+            var left = need;
+            box.querySelectorAll('[data-baglotq]').forEach(function (i) {
+              var l = bagLotOf(i.dataset.baglotq), take = l ? Math.min(l.avail, left) : 0;
+              i.value = take > 0 ? take : '';
+              i.closest('.lotopt').classList.toggle('sel', take > 0);
+              left -= take;
+            });
+            sumNow();
+            return;
+          }
+          if (e.target.id !== 'bagSave') return;
+          var picks = [];
+          box.querySelectorAll('[data-baglotq]').forEach(function (i) {
+            var v = Math.max(0, parseInt(i.value, 10) || 0);
+            if (v > 0) picks.push({lot: i.dataset.baglotq, qty: v});
+          });
+          if (!picks.length) { flash('수량을 입력하세요'); return; }
+          var tot = picks.reduce(function (t, x) { return t + x.qty; }, 0);
           if (!curS.ckLotSel) curS.ckLotSel = {};
-          curS.ckLotSel[key] = o.dataset.baglot;
+          if (!curS.ckLotSplit) curS.ckLotSplit = {};
+          curS.ckLotSel[key] = picks[0].lot;
+          if (picks.length > 1) curS.ckLotSplit[key] = picks; else delete curS.ckLotSplit[key];
+          if (tot !== need) setCkQty(key, tot);   // 합계가 필요수량과 다르면 그 합계로 고정(수동)
           hideMask('lotMask');
           renderCBody();
+          renderCAction();
           scheduleAllocSave();
-          flash('필터백 멸균 로트 ' + o.dataset.baglot + ' 선택');
+          flash('필터백 ' + picks.map(function (x) { return udiTxt(bagLotOf(x.lot) || {lot: x.lot}) + ' ' + x.qty; }).join(' · ') +
+                  (tot !== need ? ' (합계 ' + tot + ')' : ''));
         };
         showMask('lotMask');
       });
