@@ -204,7 +204,12 @@ public class SmartFactoryLogService {
 
         } else if ("AP1029".equals(code)) {
             // 10분 주기 미달. 정상 응답이지만 DB 에는 적재되지 않는다.
-            log.debug("[스마트공장 API] 미적재(AP1029) | 코드: {} | 사용자: {}", useSe, userId);
+            // 수집 서버의 10분이 아직 안 끝난 것이므로, 우리 쪽 대기를 1분으로 줄여 곧 다시 보낸다.
+            synchronized (this) {
+                lastSentAt = System.currentTimeMillis() - (minIntervalSec * 1000L) + 60_000L;
+            }
+            log.info("[스마트공장 API] 미적재(AP1029, 10분 미달) | 코드: {} | 사용자: {} | 1분 뒤 재시도",
+                    useSe, userId);
 
         } else if ("AP1001".equals(code) || "AP1028".equals(code)) {
             log.info("[스마트공장 API] 수신 확인({}) | 적재 대상 아님 | 사용자: {}", code, userId);

@@ -89,6 +89,15 @@ public class SmartFactoryInterceptor implements HandlerInterceptor {
     private String resolveUserId(HttpServletRequest request) {
         String userId = "system";
 
+        // 로그인 요청은 처리 시점에 아직 인증 정보가 세션에 반영되지 않아 사용자를 못 찾는다.
+        // 로그인 폼에서 보낸 아이디를 그대로 쓴다.
+        if (request.getRequestURI().contains("/login")) {
+            String loginId = request.getParameter("username");
+            if (loginId != null && !loginId.trim().isEmpty()) {
+                return loginId.trim();
+            }
+        }
+
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
         if (auth != null && auth.isAuthenticated() && !(auth instanceof AnonymousAuthenticationToken)) {
