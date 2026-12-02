@@ -549,6 +549,19 @@ public class ProductionWorkService {
                 .addValue("st", (startTime == null || startTime.isBlank()) ? null : startTime)
                 .addValue("et", (endTime == null || endTime.isBlank()) ? null : endTime);
 
+        /* ★ 2026-12-02: 설비 구간이 붙은 «완료된» 용기는 시각 수정 금지.
+             수량·로트가 완료 시점 구간 합계로 확정돼 있어 시각만 바꾸면 어긋난다. */
+        Map<String, Object> lock = this.sqlRunner.getRow("""
+                SELECT (mp."State" = 'finished'
+                        AND EXISTS (SELECT 1 FROM equ_auto_seg s WHERE s.mat_produce_id = mp.id)) AS locked
+                  FROM mat_produce mp WHERE mp.id = :mpId
+                """, p);
+        if (lock != null && Boolean.TRUE.equals(lock.get("locked"))) {
+            r.success = false;
+            r.message = "완료취소 후 수정하세요.";
+            return r;
+        }
+
         // 바뀐 뒤의 값으로 앞뒤를 검사한다 — 한쪽만 보내와도 맞물려야 한다
         Map<String, Object> chk = this.sqlRunner.getRow("""
                 SELECT COALESCE(CAST(:st AS timestamp), "StartTime") AS s
