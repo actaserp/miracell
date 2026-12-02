@@ -1113,7 +1113,9 @@
             /* ★ 완료 직전 자동 매칭 (2026-11-26) — 최종 시작~종료 시각 안에서 이 설비가 돈
                  미매칭 구간을 이 용기에 붙이고, 붙은 구간 합계를 수량으로 쓴다.
                  자동화 설비가 아니거나 구간이 없으면 아무것도 바꾸지 않고 그대로 완료한다. */
-            var endStr = it.end || (baseDay() + ' ' + hhmm());
+            /* ★ 2026-12-02: 종료가 비어 있으면 «실제 지금»(오늘 날짜 + 지금 시각).
+                 예전엔 작업조 날짜 + 지금 시각이라, 어제 시작 → 오늘 완료가 어제 날짜로 잡혔다. */
+            var endStr = it.end || (todayStr() + ' ' + hhmm());
             if (curC && curC.equip_id && typeof AjaxUtil !== 'undefined' && AjaxUtil.postAsyncData) {
                 AjaxUtil.postAsyncData('/api/production/auto/seg_link_range', {
                     mp_id: it.mp_id, equipment_id: curC.equip_id,
@@ -2343,11 +2345,12 @@
                     }
                     if (busy) return;
                     var q = n(s.qty), dq = n(s.def_qty);
-                    if (it.qty !== q || it.defQty !== dq || it.start !== s.start_str || it.end !== s.end_str || it.st === 'wait') {
+                    /* ★ 2026-12-02: 시각은 작업자 입력(=DB) 우선. 구간 범위로 덮어쓰지 않고, 시작이 비었을 때만 채운다.
+                         종료는 채우지 않는다 — 비어 있으면 완료 누른 시각이 들어간다. */
+                    if (it.qty !== q || it.defQty !== dq || (!it.start && s.start_str) || it.st === 'wait') {
                         it.qty = q;
                         it.defQty = dq;
-                        if (s.start_str) it.start = s.start_str;
-                        if (s.end_str) it.end = s.end_str;
+                        if (s.start_str && !it.start) it.start = s.start_str;
                         if (it.st === 'wait') it.st = 'working';   // 서버도 연결 시 working 으로 바꾼다
                         changed = true;
                     }
@@ -2689,8 +2692,7 @@
                 if (!it || it.st === 'done') return;
                 it.qty = n(s.qty);
                 it.defQty = n(s.def_qty);
-                if (s.start_str) it.start = s.start_str;
-                if (s.end_str) it.end = s.end_str;
+                if (s.start_str && !it.start) it.start = s.start_str;   // ★ 2026-12-02: 입력 시각 우선
                 if (it.st === 'wait' && (n(s.qty) > 0 || n(s.open_cnt) > 0)) it.st = 'working';
                 it._auto = n(s.qty) > 0 || n(s.open_cnt) > 0;
                 it._autoOpen = n(s.open_cnt) > 0;

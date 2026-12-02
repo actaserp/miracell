@@ -577,9 +577,8 @@ public class AutoEquipService {
                  WHERE s.equipment_id = :eq
                    AND s.state <> 'open'
                    AND (s.mat_produce_id IS NULL OR m2.id IS NULL OR COALESCE(m2._status,'a') <> 'a')
-                   -- ★ 시작은 «그날 0시» 부터 본다. 작업자가 시작을 늦게 누르면 앞쪽 구간이 빠지기 때문.
-                   --   같은 날 먼저 끝난 용기는 이미 자기 구간을 가져갔으므로 남는 건 이 용기 것이다.
-                   AND s.start_time >= date_trunc('day', CAST(:from AS timestamp))
+                   -- ★ 시작은 «작업시작 5분 전» 부터 본다 (2026-12-02: 그날 0시 → 시작-5분, 앞 시험가동 구간 섞임 방지).
+                   AND s.start_time >= CAST(:from AS timestamp) - interval '5 minutes'
                    AND (CAST(:to AS varchar) IS NULL OR s.start_time < CAST(CAST(:to AS varchar) AS timestamp) + interval '1 minute')  -- 화면 시각은 분 단위
                 """, p().addValue("eq", eq).addValue("from", from).addValue("to", to)));
 		if (segs.isEmpty()) { r.data = mpSummary(mpId); return r; }
