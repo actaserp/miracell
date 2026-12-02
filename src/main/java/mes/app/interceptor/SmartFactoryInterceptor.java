@@ -46,6 +46,19 @@ public class SmartFactoryInterceptor implements HandlerInterceptor {
 
         String userId = resolveUserId(request);
 
+        /* ★ 2026-12-02: 로그인하지 않은 접속(외부 스캐너·봇 등, 사용자 "system")은 보내지 않는다.
+             새벽에 해외 IP 가 실사용으로 적재되고, 10분 전송 슬롯도 잡아먹었다. */
+        if ("system".equals(userId)) {
+            return;
+        }
+        // 로그인 실패(/login?error 로 리다이렉트)는 로그인 실적이 아니다
+        if (uri.contains("/login")) {
+            String loc = response.getHeader("Location");
+            if (loc != null && loc.contains("error")) {
+                return;
+            }
+        }
+
         boolean isSuccess = (status >= 200 && status < 300);
         boolean isRedirectSuccess = (status == 302 && (useSe.equals("DO6001") || useSe.equals("DO6002")));
 

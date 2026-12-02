@@ -68,10 +68,10 @@ public class SecurityConfiguration {
                                 "/resource/**", "/img/**", "/images/**", "/js/**", "/css/**",
                                 "/assets_mobile/**", "/font/**", "/robots.txt", "/favicon.ico","/manifest.json",
                                 // PDA 관련
-                                "/pda/login", "/pda/app/version/**", "/pda/**",
+                                "/pda/login", "/pda/app/version/**",   // 2026-12-02: 미라셀은 PDA 미사용 → /pda/** 전체 공개 제거
                                 // API 및 외부 연동
                                 "/useridchk/**", "/user-auth/**", "/user-auth/save",
-                                "/popbill/webhook", "/api/transaction/input/**",
+                                "/popbill/webhook",   // 2026-12-02: /api/transaction/input/** 제거 (계좌·거래내역이 로그인 없이 조회·삭제되던 문제)
                                 "/api/das_device", "/authentication/**",
                                 "/sw.js"
                                 ).permitAll()
