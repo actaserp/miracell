@@ -2014,6 +2014,23 @@
                 });
                 $('#btnNewBatch').off('click').on('click', () => _this.createBatch());
                 $('#batchDetail').off('click').on('click', (e) => _this._batchAction(e));
+                /* ★ 2026-12-17: 담긴 로트 수량 수정 저장. 예전엔 입력칸만 있고 저장이 연결되지 않아 160→80 이 반영되지 않았다.
+                     lot_add 는 같은 로트가 이미 담겨 있으면 수량만 갱신한다. */
+                $('#batchDetail').off('change', '[data-lotqty]').on('change', '[data-lotqty]', function () {
+                    const b = _this.curBatch;
+                    if (!b) return;
+                    const itemId = String(this.dataset.lotqty);
+                    const it = (b.items || []).find(x => String(x.id) === itemId);
+                    if (!it) return;
+                    let q = parseFloat(this.value);
+                    if (isNaN(q) || q < 1) { this.value = it.qty; Alert.alert('', '수량은 1 이상이어야 합니다.'); return; }
+                    if (q > it.avail) { this.value = it.qty; Alert.alert('', '담을 수 있는 수량(' + it.avail + ')을 초과했습니다.'); return; }
+                    if (q === it.qty) return;
+                    _this._post('/lot_add', {batch_id: b.id, mat_lot_id: it.matLotId, qty: q, spjangcd: _this._sp()}, function () {
+                        _this.openBatch(b.id);
+                        _this.searchMainData();
+                    });
+                });
                 // 좌측 대기/배치 탭
                 $('.lt-tab').off('click').on('click', function () {
                     const t = this.dataset.ltab;
