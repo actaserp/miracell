@@ -86,6 +86,7 @@ public class KpiDefectRateService {
                  WHERE COALESCE(mp."EndTime", mp."StartTime", mp."_created") >= bd.d_from
                    AND COALESCE(mp."EndTime", mp."StartTime", mp."_created") <  bd.d_to
                    AND COALESCE(mp._status, 'a') = 'a'
+                   AND mp."State" = 'finished'   -- 시작만 한 차수의 GoodQty 는 계획 수량이다
 
                 UNION ALL
                 -- 세척(bsc01)

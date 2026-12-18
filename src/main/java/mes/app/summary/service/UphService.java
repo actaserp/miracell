@@ -65,6 +65,7 @@ public class UphService {
                  WHERE COALESCE(mp."EndTime", mp."StartTime", mp."_created") >= CAST(:date_from AS date)
                    AND COALESCE(mp."EndTime", mp."StartTime", mp."_created") <  CAST(:date_to AS date)
                    AND COALESCE(mp._status, 'a') = 'a'
+                   AND mp."State" = 'finished'   -- 시작만 한 차수의 GoodQty 는 계획 수량이다
                 UNION ALL
                 SELECT 'bsc01',
                        EXTRACT(MONTH FROM w."WashDate")::int,
